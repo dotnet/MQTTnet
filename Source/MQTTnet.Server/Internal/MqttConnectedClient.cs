@@ -461,6 +461,11 @@ public sealed class MqttConnectedClient : IDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (MqttPacketTooLargeException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': Packet size exceeded the maximum allowed packet size.", Id);
+            await StopAsync(new MqttServerClientDisconnectOptions { ReasonCode = MqttDisconnectReasonCode.PacketTooLarge }).ConfigureAwait(false);
+        }
         catch (Exception exception)
         {
             if (exception is MqttCommunicationException)

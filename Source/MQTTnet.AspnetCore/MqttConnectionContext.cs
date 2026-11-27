@@ -103,6 +103,8 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
 
     public MqttPacketFormatterAdapter PacketFormatterAdapter { get; }
 
+    public uint MaximumPacketSize { get; set; }
+
     public EndPoint RemoteEndPoint
     {
         get
@@ -174,7 +176,7 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
                 {
                     if (!buffer.IsEmpty)
                     {
-                        if (PacketFormatterAdapter.TryDecode(buffer, out var packet, out consumed, out observed, out var received))
+                        if (PacketFormatterAdapter.TryDecode(buffer, MaximumPacketSize, out var packet, out consumed, out observed, out var received))
                         {
                             BytesReceived += received;
                             return packet;
@@ -199,7 +201,10 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
         {
             // completing the channel makes sure that there is no more data read after a protocol error
             _input?.Complete(exception);
-            _output?.Complete(exception);
+            if (exception is not MqttPacketTooLargeException)
+            {
+                _output?.Complete(exception);
+            }
 
             throw;
         }

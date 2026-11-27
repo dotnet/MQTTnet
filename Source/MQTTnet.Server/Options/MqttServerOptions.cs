@@ -14,6 +14,13 @@ public sealed class MqttServerOptions
 
     public MqttServerKeepAliveOptions KeepAliveOptions { get; } = new();
 
+    /// <summary>
+    ///     Gets or sets the maximum packet size in bytes the server will accept from a client.
+    ///     A value of 0 indicates no limit beyond the MQTT protocol maximum (~256 MB).
+    ///     For MQTTv5 clients, this value is reported in the CONNACK packet.
+    /// </summary>
+    public uint MaximumPacketSize { get; set; }
+
     public int MaxPendingMessagesPerClient { get; set; } = 1000;
 
     public MqttPendingMessagesOverflowStrategy PendingMessagesOverflowStrategy { get; set; } = MqttPendingMessagesOverflowStrategy.DropOldestQueuedMessage;

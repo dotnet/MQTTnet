@@ -350,6 +350,11 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
         try
         {
+            if (channelAdapter is MqttChannelAdapter mqttChannelAdapter && mqttChannelAdapter.MaximumPacketSize == 0)
+            {
+                mqttChannelAdapter.MaximumPacketSize = _options.MaximumPacketSize;
+            }
+
             var connectPacket = await ReceiveConnectPacket(channelAdapter, cancellationToken).ConfigureAwait(false);
             if (connectPacket == null)
             {
@@ -358,7 +363,7 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             }
 
             var validatingConnectionEventArgs = await ValidateConnection(connectPacket, channelAdapter, cancellationToken).ConfigureAwait(false);
-            var connAckPacket = MqttConnAckPacketFactory.Create(validatingConnectionEventArgs);
+            var connAckPacket = MqttConnAckPacketFactory.Create(validatingConnectionEventArgs, _options.MaximumPacketSize);
 
             if (validatingConnectionEventArgs.ReasonCode != MqttConnectReasonCode.Success)
             {
@@ -390,6 +395,21 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (MqttPacketTooLargeException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': Packet size exceeded the maximum allowed packet size.", channelAdapter.RemoteEndPoint);
+
+            if (channelAdapter.PacketFormatterAdapter.ProtocolVersion == MqttProtocolVersion.V500)
+            {
+                var connAckPacket = new MqttConnAckPacket
+                {
+                    ReasonCode = MqttConnectReasonCode.PacketTooLarge,
+                    MaximumPacketSize = _options.MaximumPacketSize
+                };
+
+                await channelAdapter.SendPacketAsync(connAckPacket, cancellationToken).ConfigureAwait(false);
+            }
         }
         catch (Exception exception)
         {
@@ -686,6 +706,11 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         catch (MqttCommunicationTimedOutException)
         {
             _logger.Warning("Client '{0}': Connected but did not sent a CONNECT packet.", channelAdapter.RemoteEndPoint);
+        }
+        catch (MqttPacketTooLargeException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': CONNECT packet exceeded the maximum allowed packet size.", channelAdapter.RemoteEndPoint);
+            return null;
         }
 
         _logger.Warning("Client '{0}': First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].", channelAdapter.RemoteEndPoint);

@@ -157,6 +157,12 @@ public class MqttServerOptionsBuilder
         return this;
     }
 
+    public MqttServerOptionsBuilder WithMaximumPacketSize(uint value)
+    {
+        _options.MaximumPacketSize = value;
+        return this;
+    }
+
     public MqttServerOptionsBuilder WithMaxPendingMessagesPerClient(int value)
     {
         _options.MaxPendingMessagesPerClient = value;

@@ -54,6 +54,8 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
 
     public bool IsSecureConnection => _channel.IsSecureConnection;
 
+    public uint MaximumPacketSize { get; set; }
+
     public MqttPacketFormatterAdapter PacketFormatterAdapter { get; }
 
     public MqttPacketInspector PacketInspector { get; set; }
@@ -145,7 +147,7 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
             var receivedPacketTask = ReceiveAsync(cancellationToken);
             if (receivedPacketTask.IsCompleted)
             {
-                receivedPacket = receivedPacketTask.Result;
+                receivedPacket = receivedPacketTask.GetAwaiter().GetResult();
             }
             else
             {
@@ -262,7 +264,7 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
         base.Dispose(disposing);
     }
 
-    async Task<int> ReadBodyLengthAsync(byte initialEncodedByte, CancellationToken cancellationToken)
+    async Task<ReadBodyLengthResult> ReadBodyLengthAsync(byte initialEncodedByte, CancellationToken cancellationToken)
     {
         var offset = 0;
         var multiplier = 128;
@@ -279,19 +281,19 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
 
             if (cancellationToken.IsCancellationRequested)
             {
-                return 0;
+                return ReadBodyLengthResult.Canceled;
             }
 
             var readCount = await _channel.ReadAsync(_singleByteBuffer, 0, 1, cancellationToken).ConfigureAwait(false);
 
             if (cancellationToken.IsCancellationRequested)
             {
-                return 0;
+                return ReadBodyLengthResult.Canceled;
             }
 
             if (readCount == 0)
             {
-                return 0;
+                return ReadBodyLengthResult.ConnectionClosed;
             }
 
             PacketInspector?.FillReceiveBuffer(_singleByteBuffer);
@@ -299,10 +301,18 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
             encodedByte = _singleByteBuffer[0];
 
             value += (encodedByte & 127) * multiplier;
+
+            var minHeaderLength = (encodedByte & 128) != 0 ? 2 + offset + 1 : 2 + offset;
+            ThrowIfPacketTooLarge(minHeaderLength + value);
+
             multiplier *= 128;
         }
 
-        return value;
+        return new ReadBodyLengthResult
+        {
+            BodyLength = value,
+            AdditionalHeaderBytes = offset
+        };
     }
 
     async Task<ReadFixedHeaderResult> ReadFixedHeaderAsync(CancellationToken cancellationToken)
@@ -349,6 +359,10 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
 
         PacketInspector?.FillReceiveBuffer(buffer);
 
+        var initialBodyLength = buffer[1] & 127;
+        var minHeaderLength = (buffer[1] & 128) != 0 ? 3 : 2;
+        ThrowIfPacketTooLarge(minHeaderLength + initialBodyLength);
+
         var hasRemainingLength = buffer[1] != 0;
         if (!hasRemainingLength)
         {
@@ -358,19 +372,23 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
             };
         }
 
-        var bodyLength = await ReadBodyLengthAsync(buffer[1], cancellationToken).ConfigureAwait(false);
-        if (bodyLength == 0)
+        var bodyLengthResult = await ReadBodyLengthAsync(buffer[1], cancellationToken).ConfigureAwait(false);
+        if (bodyLengthResult.IsCanceled)
         {
-            return new ReadFixedHeaderResult
-            {
-                IsConnectionClosed = true
-            };
+            return ReadFixedHeaderResult.Canceled;
         }
 
-        totalBytesRead += bodyLength;
+        if (bodyLengthResult.IsConnectionClosed)
+        {
+            return ReadFixedHeaderResult.ConnectionClosed;
+        }
+
+        totalBytesRead += bodyLengthResult.AdditionalHeaderBytes + bodyLengthResult.BodyLength;
+        ThrowIfPacketTooLarge(totalBytesRead);
+
         return new ReadFixedHeaderResult
         {
-            FixedHeader = new MqttFixedHeader(buffer[0], bodyLength, totalBytesRead)
+            FixedHeader = new MqttFixedHeader(buffer[0], bodyLengthResult.BodyLength, totalBytesRead)
         };
     }
 
@@ -383,7 +401,7 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
 
         var readFixedHeaderResult = await ReadFixedHeaderAsync(cancellationToken).ConfigureAwait(false);
 
-        if (cancellationToken.IsCancellationRequested)
+        if (readFixedHeaderResult.IsCanceled || cancellationToken.IsCancellationRequested)
         {
             return ReceivedMqttPacket.Empty;
         }
@@ -394,44 +412,96 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
         }
 
         var fixedHeader = readFixedHeaderResult.FixedHeader;
+        ThrowIfPacketTooLarge(fixedHeader.TotalLength);
+
         if (fixedHeader.RemainingLength == 0)
         {
-            return new ReceivedMqttPacket(fixedHeader.Flags, EmptyBuffer.ArraySegment, 2);
+            return new ReceivedMqttPacket(fixedHeader.Flags, EmptyBuffer.ArraySegment, fixedHeader.TotalLength);
         }
 
         var bodyLength = fixedHeader.RemainingLength;
-        var body = new byte[bodyLength];
+        var headerLength = fixedHeader.TotalLength - bodyLength;
 
-        var bodyOffset = 0;
-        var chunkSize = Math.Min(ReadBufferSize, bodyLength);
-
-        do
+        if (bodyLength <= ReadBufferSize)
         {
-            var bytesLeft = body.Length - bodyOffset;
-            if (chunkSize > bytesLeft)
+            var smallBody = GC.AllocateUninitializedArray<byte>(bodyLength);
+            var smallBodyOffset = 0;
+
+            while (smallBodyOffset < bodyLength)
             {
-                chunkSize = bytesLeft;
+                var readBytes = await _channel.ReadAsync(smallBody, smallBodyOffset, bodyLength - smallBodyOffset, cancellationToken).ConfigureAwait(false);
+
+                if (cancellationToken.IsCancellationRequested || readBytes == 0)
+                {
+                    return ReceivedMqttPacket.Empty;
+                }
+
+                smallBodyOffset += readBytes;
+                ThrowIfPacketTooLarge(headerLength + smallBodyOffset);
             }
 
-            var readBytes = await _channel.ReadAsync(body, bodyOffset, chunkSize, cancellationToken).ConfigureAwait(false);
+            PacketInspector?.FillReceiveBuffer(smallBody);
 
-            if (cancellationToken.IsCancellationRequested)
+            return new ReceivedMqttPacket(fixedHeader.Flags, new ArraySegment<byte>(smallBody, 0, bodyLength), fixedHeader.TotalLength);
+        }
+
+        // For larger payloads, read in chunks and grow a pooled buffer incrementally as bytes arrive
+        // so that a client claiming a large RemainingLength cannot force a huge upfront allocation.
+        var rentedBuffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+        try
+        {
+            var bodyOffset = 0;
+
+            while (bodyOffset < bodyLength)
             {
-                return ReceivedMqttPacket.Empty;
+                var chunkSize = Math.Min(ReadBufferSize, bodyLength - bodyOffset);
+
+                if (rentedBuffer.Length - bodyOffset < chunkSize)
+                {
+                    var newCapacity = (int)Math.Min((long)bodyLength, (long)rentedBuffer.Length * 2);
+                    if (newCapacity < bodyOffset + chunkSize)
+                    {
+                        newCapacity = bodyOffset + chunkSize;
+                    }
+
+                    var newBuffer = ArrayPool<byte>.Shared.Rent(newCapacity);
+                    Buffer.BlockCopy(rentedBuffer, 0, newBuffer, 0, bodyOffset);
+                    ArrayPool<byte>.Shared.Return(rentedBuffer);
+                    rentedBuffer = newBuffer;
+                }
+
+                var readBytes = await _channel.ReadAsync(rentedBuffer, bodyOffset, chunkSize, cancellationToken).ConfigureAwait(false);
+
+                if (cancellationToken.IsCancellationRequested || readBytes == 0)
+                {
+                    return ReceivedMqttPacket.Empty;
+                }
+
+                bodyOffset += readBytes;
+                ThrowIfPacketTooLarge(headerLength + bodyOffset);
             }
 
-            if (readBytes == 0)
-            {
-                return ReceivedMqttPacket.Empty;
-            }
+            var body = GC.AllocateUninitializedArray<byte>(bodyLength);
+            Buffer.BlockCopy(rentedBuffer, 0, body, 0, bodyLength);
 
-            bodyOffset += readBytes;
-        } while (bodyOffset < bodyLength);
+            PacketInspector?.FillReceiveBuffer(body);
 
-        PacketInspector?.FillReceiveBuffer(body);
+            var bodySegment = new ArraySegment<byte>(body, 0, bodyLength);
+            return new ReceivedMqttPacket(fixedHeader.Flags, bodySegment, fixedHeader.TotalLength);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(rentedBuffer);
+        }
+    }
 
-        var bodySegment = new ArraySegment<byte>(body, 0, bodyLength);
-        return new ReceivedMqttPacket(fixedHeader.Flags, bodySegment, fixedHeader.TotalLength);
+    void ThrowIfPacketTooLarge(int packetLength)
+    {
+        var maximumPacketSize = MaximumPacketSize;
+        if (maximumPacketSize > 0 && (uint)packetLength > maximumPacketSize)
+        {
+            throw new MqttPacketTooLargeException($"Packet size ({packetLength} bytes) exceeds the configured maximum packet size ({maximumPacketSize} bytes).");
+        }
     }
 
     static bool WrapAndThrowException(Exception exception)
@@ -469,6 +539,21 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
         }
 
         throw new MqttCommunicationException(exception);
+    }
+
+    readonly struct ReadBodyLengthResult
+    {
+        public static ReadBodyLengthResult Canceled => new() { IsCanceled = true };
+
+        public static ReadBodyLengthResult ConnectionClosed => new() { IsConnectionClosed = true };
+
+        public int AdditionalHeaderBytes { get; init; }
+
+        public int BodyLength { get; init; }
+
+        public bool IsCanceled { get; init; }
+
+        public bool IsConnectionClosed { get; init; }
     }
 
     struct Statistics

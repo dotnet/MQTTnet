@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using MQTTnet.AspNetCore;
+using MQTTnet.Exceptions;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
 
@@ -12,6 +13,19 @@ namespace MQTTnet.Tests.ASP;
 [TestClass]
 public sealed class ReaderExtensionsTest
 {
+    [TestMethod]
+    public void TestTryDeserializeThrowsImmediatelyWhenPacketExceedsMaximumPacketSize()
+    {
+        var serializer = new MqttPacketFormatterAdapter(MqttProtocolVersion.V500, new MqttBufferWriter(4096, 65535));
+
+        // Only 5 header bytes claiming ~256 MB (no payload buffered yet).
+        var headerOnly = new byte[] { 0x30, 0xFF, 0xFF, 0xFF, 0x7F };
+        var sequence = new ReadOnlySequence<byte>(headerOnly);
+
+        Assert.ThrowsExactly<MqttPacketTooLargeException>(() =>
+            serializer.TryDecode(sequence, 1024, out _, out _, out _, out _));
+    }
+
     [TestMethod]
     public void TestTryDeserialize()
     {

@@ -31,7 +31,11 @@ public sealed class MqttConnectionHandler : ConnectionHandler, IMqttServerAdapte
         }
 
         var formatter = new MqttPacketFormatterAdapter(new MqttBufferWriter(_serverOptions.WriterBufferSize, _serverOptions.WriterBufferSizeMax));
-        using var adapter = new MqttConnectionContext(formatter, connection);
+        using var adapter = new MqttConnectionContext(formatter, connection)
+        {
+            MaximumPacketSize = _serverOptions.MaximumPacketSize
+        };
+
         var clientHandler = ClientHandler;
         if (clientHandler != null)
         {

@@ -179,6 +179,18 @@ public sealed class MqttV5PropertiesWriter
         WriteAsFourByteInteger(MqttPropertyId.SessionExpiryInterval, value);
     }
 
+    public void WriteSessionExpiryInterval(uint? value)
+    {
+        // In a DISCONNECT packet an absent Session Expiry Interval means that the value from the
+        // CONNECT packet applies, so 0 must be written to end the session [MQTT-3.14.2.2.2].
+        if (!value.HasValue)
+        {
+            return;
+        }
+
+        WriteAsFourByteInteger(MqttPropertyId.SessionExpiryInterval, value.Value);
+    }
+
     public void WriteSharedSubscriptionAvailable(bool value)
     {
         if (value)

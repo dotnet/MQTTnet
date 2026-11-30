@@ -181,6 +181,27 @@ public sealed class MqttPacketSerialization_V5_Tests
     }
 
     [TestMethod]
+    [DataRow(0u)]
+    [DataRow(300u)]
+    public void Serialize_MqttDisconnectPacket_With_SessionExpiryInterval_V500(uint sessionExpiryInterval)
+    {
+        // 0 must be sent explicitly because an absent value means "use the value from CONNECT".
+        var disconnectPacket = new MqttDisconnectPacket { SessionExpiryInterval = sessionExpiryInterval };
+
+        var deserialized = MqttPacketSerializationHelper.EncodeAndDecodePacket(disconnectPacket, MqttProtocolVersion.V500);
+
+        Assert.AreEqual(sessionExpiryInterval, deserialized.SessionExpiryInterval);
+    }
+
+    [TestMethod]
+    public void Serialize_MqttDisconnectPacket_Without_SessionExpiryInterval_V500()
+    {
+        var deserialized = MqttPacketSerializationHelper.EncodeAndDecodePacket(new MqttDisconnectPacket(), MqttProtocolVersion.V500);
+
+        Assert.IsNull(deserialized.SessionExpiryInterval);
+    }
+
+    [TestMethod]
     public void Serialize_Full_MqttPingReqPacket_V500()
     {
         var pingReqPacket = new MqttPingReqPacket();

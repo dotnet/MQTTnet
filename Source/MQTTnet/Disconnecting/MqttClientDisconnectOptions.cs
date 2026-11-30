@@ -22,9 +22,11 @@ public sealed class MqttClientDisconnectOptions
 
     /// <summary>
     ///     Gets or sets the session expiry interval.
+    ///     Null does not send the property, so the value from the CONNECT packet applies.
+    ///     0 ends the session when the connection is closed.
     ///     <remarks>MQTT 5.0.0+ feature.</remarks>
     /// </summary>
-    public uint SessionExpiryInterval { get; set; }
+    public uint? SessionExpiryInterval { get; set; }
 
     /// <summary>
     ///     Gets or sets the user properties.

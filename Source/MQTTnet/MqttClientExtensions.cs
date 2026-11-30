@@ -15,7 +15,7 @@ public static class MqttClientExtensions
         this IMqttClient client,
         MqttClientDisconnectOptionsReason reason = MqttClientDisconnectOptionsReason.NormalDisconnection,
         string reasonString = null,
-        uint sessionExpiryInterval = 0,
+        uint? sessionExpiryInterval = null,
         List<MqttUserProperty> userProperties = null,
         CancellationToken cancellationToken = default)
     {

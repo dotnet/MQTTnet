@@ -64,6 +64,34 @@ public sealed class Session_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Delete_Session_When_Disconnect_Sets_SessionExpiryInterval_To_Zero()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer(o => o.WithPersistentSessions());
+
+        var client = await testEnvironment.ConnectClient(o => o.WithClientId("Client1").WithCleanSession(false).WithSessionExpiryInterval(300));
+        await client.DisconnectAsync(new MqttClientDisconnectOptionsBuilder().WithSessionExpiryInterval(0).Build());
+
+        await Task.Delay(500);
+
+        Assert.IsEmpty(await testEnvironment.Server.GetSessionsAsync());
+    }
+
+    [TestMethod]
+    public async Task Keep_Session_When_Disconnect_Has_No_SessionExpiryInterval()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer(o => o.WithPersistentSessions());
+
+        var client = await testEnvironment.ConnectClient(o => o.WithClientId("Client1").WithCleanSession(false).WithSessionExpiryInterval(300));
+        await client.DisconnectAsync(new MqttClientDisconnectOptions());
+
+        await Task.Delay(500);
+
+        Assert.HasCount(1, await testEnvironment.Server.GetSessionsAsync());
+    }
+
+    [TestMethod]
     public async Task Do_Not_Use_Expired_Session()
     {
         using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);

@@ -705,12 +705,9 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
                 // It will not receive Application Messages published before it connected and has to subscribe afresh to any topics that it is interested
                 // in each time it connects.
 
-                var effectiveSessionExpiryInterval = connectedClient.DisconnectPacket?.SessionExpiryInterval ?? 0U;
-                if (effectiveSessionExpiryInterval == 0U)
-                {
-                    // From RFC: If the Session Expiry Interval is absent, the Session Expiry Interval in the CONNECT packet is used.
-                    effectiveSessionExpiryInterval = connectedClient.ConnectPacket.SessionExpiryInterval;
-                }
+                // From RFC: If the Session Expiry Interval is absent, the Session Expiry Interval in the CONNECT packet is used.
+                // An explicit 0 in the DISCONNECT packet ends the session.
+                var effectiveSessionExpiryInterval = connectedClient.DisconnectPacket?.SessionExpiryInterval ?? connectedClient.ConnectPacket.SessionExpiryInterval;
 
                 return effectiveSessionExpiryInterval != 0U;
             }

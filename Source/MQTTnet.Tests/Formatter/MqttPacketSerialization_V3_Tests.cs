@@ -204,7 +204,7 @@ public sealed class MqttPacketSerialization_V3_Tests
         Assert.AreEqual(disconnectPacket.ReasonCode, deserialized.ReasonCode);
         Assert.IsNull(deserialized.ReasonString); // Not supported in v3.1.1
         Assert.IsNull(deserialized.ServerReference); // Not supported in v3.1.1
-        Assert.AreEqual(0U, deserialized.SessionExpiryInterval); // Not supported in v3.1.1
+        Assert.IsNull(deserialized.SessionExpiryInterval); // Not supported in v3.1.1
         CollectionAssert.AreEqual(null, deserialized.UserProperties);
     }
 

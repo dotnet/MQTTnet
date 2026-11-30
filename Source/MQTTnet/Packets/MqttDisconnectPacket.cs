@@ -25,8 +25,10 @@ public sealed class MqttDisconnectPacket : MqttPacket
 
     /// <summary>
     ///     Added in MQTTv5.
+    ///     Null means the property is absent, so the Session Expiry Interval from the CONNECT packet applies.
+    ///     0 means the session ends when the connection is closed.
     /// </summary>
-    public uint SessionExpiryInterval { get; set; }
+    public uint? SessionExpiryInterval { get; set; }
 
     /// <summary>
     ///     Added in MQTTv5.

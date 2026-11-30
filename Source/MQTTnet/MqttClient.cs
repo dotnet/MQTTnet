@@ -895,9 +895,13 @@ public sealed class MqttClient : Disposable, IMqttClient
     {
         cancellationToken.ThrowIfCancellationRequested();
 
+        // The adapter is removed when the connection is closed. This happens e.g. when a deferred
+        // acknowledgement is sent after the client was disconnected.
+        var adapter = _adapter ?? throw new MqttClientNotConnectedException();
+
         _lastPacketSentTimestamp = DateTime.UtcNow;
 
-        return _adapter.SendPacketAsync(packet, cancellationToken);
+        return adapter.SendPacketAsync(packet, cancellationToken);
     }
 
     void ThrowIfConnected(string message)

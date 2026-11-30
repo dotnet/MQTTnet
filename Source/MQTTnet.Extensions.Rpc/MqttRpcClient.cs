@@ -60,6 +60,12 @@ public sealed class MqttRpcClient : IMqttRpcClient
     {
         ArgumentNullException.ThrowIfNull(methodName);
 
+        // The client options are not available before the client was connected.
+        if (!_mqttClient.IsConnected)
+        {
+            throw new MqttClientNotConnectedException();
+        }
+
         var context = new TopicGenerationContext(_mqttClient, _options, methodName, parameters, qualityOfServiceLevel);
         var topicNames = _options.TopicGenerationStrategy.CreateRpcTopics(context);
 

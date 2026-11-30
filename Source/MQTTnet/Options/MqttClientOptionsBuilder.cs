@@ -40,45 +40,45 @@ public sealed class MqttClientOptionsBuilder
         {
             _tcpOptions.TlsOptions = tlsOptions;
 
-            if (_remoteEndPoint == null)
+            // WithTcpServer(Action<MqttClientTcpOptions>) sets the endpoint at the TCP options directly.
+            var remoteEndPoint = _tcpOptions.RemoteEndpoint ?? _remoteEndPoint;
+
+            if (remoteEndPoint == null)
             {
                 throw new ArgumentException("No endpoint is set.");
             }
 
-            if (_remoteEndPoint is DnsEndPoint dns)
+            if (remoteEndPoint is DnsEndPoint dns)
             {
                 if (dns.Port == 0)
                 {
                     if (_port.HasValue)
                     {
-                        _remoteEndPoint = new DnsEndPoint(dns.Host, _port.Value, dns.AddressFamily);
+                        remoteEndPoint = new DnsEndPoint(dns.Host, _port.Value, dns.AddressFamily);
                     }
                     else
                     {
-                        _remoteEndPoint = new DnsEndPoint(dns.Host, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure, dns.AddressFamily);
+                        remoteEndPoint = new DnsEndPoint(dns.Host, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure, dns.AddressFamily);
                     }
                 }
             }
 
-            if (_remoteEndPoint is IPEndPoint ip)
+            if (remoteEndPoint is IPEndPoint ip)
             {
                 if (ip.Port == 0)
                 {
                     if (_port.HasValue)
                     {
-                        _remoteEndPoint = new IPEndPoint(ip.Address, _port.Value);
+                        remoteEndPoint = new IPEndPoint(ip.Address, _port.Value);
                     }
                     else
                     {
-                        _remoteEndPoint = new IPEndPoint(ip.Address, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure);
+                        remoteEndPoint = new IPEndPoint(ip.Address, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure);
                     }
                 }
             }
 
-            if (_tcpOptions.RemoteEndpoint == null)
-            {
-                _tcpOptions.RemoteEndpoint = _remoteEndPoint;
-            }
+            _tcpOptions.RemoteEndpoint = remoteEndPoint;
         }
         else if (_webSocketOptions != null)
         {

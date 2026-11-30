@@ -277,14 +277,43 @@ public class MqttServer : Disposable
         _cancellationTokenSource = new CancellationTokenSource();
         var cancellationToken = _cancellationTokenSource.Token;
 
-        await _retainedMessagesManager.Start().ConfigureAwait(false);
-        _clientSessionsManager.Start();
-        _keepAliveMonitor.Start(cancellationToken);
-
-        foreach (var adapter in _adapters)
+        try
         {
-            adapter.ClientHandler = c => OnHandleClient(c, cancellationToken);
-            await adapter.StartAsync(_options, _rootLogger).ConfigureAwait(false);
+            await _retainedMessagesManager.Start().ConfigureAwait(false);
+            _clientSessionsManager.Start();
+            _keepAliveMonitor.Start(cancellationToken);
+
+            foreach (var adapter in _adapters)
+            {
+                adapter.ClientHandler = c => OnHandleClient(c, cancellationToken);
+                await adapter.StartAsync(_options, _rootLogger).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.Error(exception, "Error while starting the server");
+
+            // Roll back so that IsStarted is false and the server can be started again.
+            _cancellationTokenSource.Cancel(false);
+
+            foreach (var adapter in _adapters)
+            {
+                adapter.ClientHandler = null;
+
+                try
+                {
+                    await adapter.StopAsync().ConfigureAwait(false);
+                }
+                catch (Exception stopException)
+                {
+                    _logger.Warning(stopException, "Error while stopping adapter after failed start");
+                }
+            }
+
+            _cancellationTokenSource.Dispose();
+            _cancellationTokenSource = null;
+
+            throw;
         }
 
         await _eventContainer.StartedEvent.InvokeAsync(EventArgs.Empty).ConfigureAwait(false);

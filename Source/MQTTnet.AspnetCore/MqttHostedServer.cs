@@ -8,11 +8,11 @@ using MQTTnet.Server;
 
 namespace MQTTnet.AspNetCore;
 
-public sealed class MqttHostedServer : MqttServer, IHostedService
+public sealed class MqttHostedServer : MqttServer, IHostedLifecycleService
 {
-    readonly IHostApplicationLifetime _hostApplicationLifetime;
     readonly MqttServerFactory _mqttFactory;
 
+    // The host application lifetime is no longer used but kept to avoid a breaking change of the constructor.
     public MqttHostedServer(
         IHostApplicationLifetime hostApplicationLifetime,
         MqttServerFactory mqttFactory,
@@ -21,15 +21,11 @@ public sealed class MqttHostedServer : MqttServer, IHostedService
         IMqttNetLogger logger) : base(options, adapters, logger)
     {
         _mqttFactory = mqttFactory ?? throw new ArgumentNullException(nameof(mqttFactory));
-        _hostApplicationLifetime = hostApplicationLifetime;
     }
 
-    public async Task StartAsync(CancellationToken cancellationToken)
+    public Task StartAsync(CancellationToken cancellationToken)
     {
-        // The yield makes sure that the hosted service is considered up and running.
-        await Task.Yield();
-
-        _hostApplicationLifetime.ApplicationStarted.Register(OnStarted);
+        return Task.CompletedTask;
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
@@ -37,8 +33,30 @@ public sealed class MqttHostedServer : MqttServer, IHostedService
         return StopAsync(_mqttFactory.CreateMqttServerStopOptionsBuilder().Build());
     }
 
-    void OnStarted()
+    Task IHostedLifecycleService.StartedAsync(CancellationToken cancellationToken)
     {
-        _ = StartAsync();
+        // The web host builds the request pipeline (including UseMqttServer) in its own hosted service.
+        // Starting here, after all hosted services have started, ensures that all event handlers are attached.
+        // Exceptions (e.g. a port that is already in use) abort the start of the host.
+        return StartAsync();
+    }
+
+    Task IHostedLifecycleService.StartingAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
+    Task IHostedLifecycleService.StoppedAsync(CancellationToken cancellationToken)
+    {
+        return Task.CompletedTask;
+    }
+
+    Task IHostedLifecycleService.StoppingAsync(CancellationToken cancellationToken)
+    {
+        // Kestrel waits for open connections when it stops, but MQTT connections only end when the MQTT server closes them.
+        // The host stops the hosted services in reverse order, so Kestrel would stop before the MQTT server and run into
+        // the shutdown timeout. StoppingAsync is called before any StopAsync, so the server is stopped here.
+        // The call in StopAsync is a no-op then.
+        return StopAsync(_mqttFactory.CreateMqttServerStopOptionsBuilder().Build());
     }
 }

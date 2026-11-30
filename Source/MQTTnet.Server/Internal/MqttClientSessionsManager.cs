@@ -485,7 +485,16 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
     {
         if (!_options.EnablePersistentSessions)
         {
-            _sessionsStorage.Clear();
+            _sessionsManagementLock.EnterWriteLock();
+            try
+            {
+                _sessionsStorage.Clear();
+                _subscriberSessions.Clear();
+            }
+            finally
+            {
+                _sessionsManagementLock.ExitWriteLock();
+            }
         }
     }
 

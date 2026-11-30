@@ -37,8 +37,9 @@ channel. The app for verification is part of this repository and stored in _/Tes
 
 * Communication via TCP (+TLS) or WS (WebSocket) supported
 * Included core _LowLevelMqttClient_ with low level functionality
-* Also included _ManagedMqttClient_ which maintains the connection and subscriptions automatically. Also application
-  messages are queued and re-scheduled for higher QoS levels automatically.
+* The _ManagedMqttClient_ was removed in version 5. The
+  [reconnect samples](https://github.com/dotnet/MQTTnet/blob/master/Samples/Client/Client_Connection_Samples.cs) show
+  how to keep the connection alive with the regular client.
 * Rx support (via another project)
 * Compatible with Microsoft Azure IoT Hub
 

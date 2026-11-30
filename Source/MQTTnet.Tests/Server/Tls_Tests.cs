@@ -42,6 +42,41 @@ public sealed class Tls_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Client_Certificate_Is_Available_In_ValidatingConnection()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+
+        var serverOptions = testEnvironment.ServerFactory.CreateServerOptionsBuilder()
+            .WithoutDefaultEndpoint()
+            .WithEncryptedEndpoint()
+            .WithEncryptionSslProtocol(SslProtocols.Tls12)
+            .WithEncryptionCertificate(CreateCertificate("1.3.6.1.5.5.7.3.1"))
+            .WithClientCertificate((_, certificate, _, _) => certificate != null)
+            .Build();
+
+        var server = testEnvironment.CreateServer(serverOptions);
+
+        X509Certificate2 receivedCertificate = null;
+        server.ValidatingConnectionAsync += e =>
+        {
+            receivedCertificate = e.ClientCertificate;
+            return Task.CompletedTask;
+        };
+
+        await server.StartAsync();
+
+        using var clientCertificate = CreateCertificate("1.3.6.1.5.5.7.3.2");
+        var clientOptions = testEnvironment.ClientFactory.CreateClientOptionsBuilder()
+            .WithTcpServer("localhost", 8883)
+            .WithTlsOptions(o => o.WithSslProtocols(SslProtocols.Tls12).WithClientCertificates([clientCertificate]).WithCertificateValidationHandler(_ => true))
+            .Build();
+
+        await testEnvironment.ConnectClient(clientOptions);
+
+        Assert.AreEqual(clientCertificate.Thumbprint, receivedCertificate?.Thumbprint);
+    }
+
+    [TestMethod]
     public async Task Tls_Swap_Test()
     {
         var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);

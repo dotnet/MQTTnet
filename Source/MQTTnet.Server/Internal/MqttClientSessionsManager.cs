@@ -401,19 +401,7 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             {
                 if (connectedClient.Id != null)
                 {
-                    // in case it is a takeover _clientConnections already contains the new connection
-                    if (!connectedClient.IsTakenOver)
-                    {
-                        lock (_clients)
-                        {
-                            _clients.Remove(connectedClient.Id);
-                        }
-
-                        if (!_options.EnablePersistentSessions || !ShouldPersistSession(connectedClient))
-                        {
-                            await DeleteSessionAsync(connectedClient.Id).ConfigureAwait(false);
-                        }
-                    }
+                    await RemoveClosedConnection(connectedClient).ConfigureAwait(false);
                 }
 
                 var endpoint = connectedClient.RemoteEndPoint;
@@ -690,6 +678,70 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
         _logger.Warning("Client '{0}': First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].", channelAdapter.RemoteEndPoint);
         return null;
+    }
+
+    async Task RemoveClosedConnection(MqttConnectedClient connectedClient)
+    {
+        var clientId = connectedClient.Id;
+        MqttSession sessionToDelete = null;
+
+        // A new connection with the same client ID may arrive while this connection is being closed. Removing the client
+        // and its session must not interleave with CreateClientConnection, which uses the same lock. Otherwise this connection
+        // would remove the client and the session of the new connection by its client ID (#2180).
+        _sessionsManagementLock.EnterWriteLock();
+        try
+        {
+            lock (_clients)
+            {
+                // In case of a takeover _clients already contains the new connection, which owns the session now.
+                if (connectedClient.IsTakenOver || !_clients.TryGetValue(clientId, out var registeredClient) || !ReferenceEquals(registeredClient, connectedClient))
+                {
+                    return;
+                }
+
+                _clients.Remove(clientId);
+            }
+
+            if (_options.EnablePersistentSessions && ShouldPersistSession(connectedClient))
+            {
+                return;
+            }
+
+            if (_sessionsStorage.TryGetSession(clientId, out var session) && ReferenceEquals(session, connectedClient.Session))
+            {
+                _sessionsStorage.TryRemoveSession(clientId, out _);
+                _subscriberSessions.Remove(session);
+                sessionToDelete = session;
+            }
+        }
+        finally
+        {
+            _sessionsManagementLock.ExitWriteLock();
+        }
+
+        if (sessionToDelete == null)
+        {
+            return;
+        }
+
+        _logger.Verbose("Deleting session for client '{0}'.", clientId);
+
+        try
+        {
+            if (_eventContainer.SessionDeletedEvent.HasHandlers)
+            {
+                var eventArgs = new SessionDeletedEventArgs(clientId, sessionToDelete.UserName, sessionToDelete.Items);
+                await _eventContainer.SessionDeletedEvent.TryInvokeAsync(eventArgs, _logger).ConfigureAwait(false);
+            }
+        }
+        catch (Exception exception)
+        {
+            _logger.Error(exception, "Error while executing session deleted event for session '{0}'", clientId);
+        }
+
+        sessionToDelete.Dispose();
+
+        _logger.Verbose("Session of client '{0}' deleted", clientId);
     }
 
     static bool ShouldPersistSession(MqttConnectedClient connectedClient)

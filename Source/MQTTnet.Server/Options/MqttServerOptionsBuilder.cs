@@ -199,6 +199,7 @@ public class MqttServerOptionsBuilder
         return this;
     }
 
+    [Obsolete("Use WithClientCertificate(validationCallback) instead. This method only sets the callback, so the server doesn't request a client certificate and ValidatingConnectionAsync gets none.")]
     public MqttServerOptionsBuilder WithRemoteCertificateValidationCallback(RemoteCertificateValidationCallback value)
     {
         _options.TlsEndpointOptions.RemoteCertificateValidationCallback = value;

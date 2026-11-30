@@ -8,6 +8,9 @@
 
 using System;
 using System.Text;
+using MQTTnet.Exceptions;
+using MQTTnet.Formatter;
+using MQTTnet.Protocol;
 
 namespace MQTTnet.Samples.Client;
 
@@ -43,6 +46,57 @@ public static class Client_Publish_Samples
         await mqttClient.DisconnectAsync();
 
         Console.WriteLine("MQTT application message is published.");
+    }
+
+    public static async Task Publish_Application_Message_With_QoS()
+    {
+        /*
+         * This sample publishes a message with QoS 1 (at least once) and checks the result.
+         *
+         * With QoS 1 and 2 _PublishAsync_ returns once the broker has acknowledged the message
+         * (PUBACK for QoS 1, PUBREC and PUBCOMP for QoS 2). The client does not store messages.
+         * If a message must not get lost, keep it (e.g. in a database) until the publish succeeded
+         * and send it again after a failure or a reconnect.
+         */
+
+        var mqttFactory = new MqttClientFactory();
+
+        using var mqttClient = mqttFactory.CreateMqttClient();
+        var mqttClientOptions = new MqttClientOptionsBuilder()
+            .WithTcpServer("broker.hivemq.com")
+            .WithProtocolVersion(MqttProtocolVersion.V500)
+            .Build();
+
+        await mqttClient.ConnectAsync(mqttClientOptions, CancellationToken.None);
+
+        var applicationMessage = new MqttApplicationMessageBuilder()
+            .WithTopic("samples/temperature/living_room")
+            .WithPayload("19.5")
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        try
+        {
+            var result = await mqttClient.PublishAsync(applicationMessage, CancellationToken.None);
+
+            // With MQTT 5 the broker can reject the message (e.g. not authorized).
+            // MQTT 3.1.1 has no reason code in the PUBACK, so the result is always a success there.
+            if (result.IsSuccess)
+            {
+                Console.WriteLine("The broker has acknowledged the message. It can be deleted from the local storage now.");
+            }
+            else
+            {
+                Console.WriteLine($"The broker rejected the message: {result.ReasonCode} {result.ReasonString}");
+            }
+        }
+        catch (MqttCommunicationException exception)
+        {
+            // The connection was lost before the broker acknowledged the message. Keep it and send it again later.
+            Console.WriteLine($"The message was not acknowledged: {exception.Message}");
+        }
+
+        await mqttClient.DisconnectAsync();
     }
 
     public static async Task Publish_Multiple_Application_Messages()

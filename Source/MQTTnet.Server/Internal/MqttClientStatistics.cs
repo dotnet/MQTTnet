@@ -17,6 +17,10 @@ public sealed class MqttClientStatistics
         _sentPacketsCount = 1
     };
 
+    // Monotonic timestamp (Environment.TickCount64) of the last packet received from the client. The keep alive monitor
+    // uses it instead of LastPacketSentTimestamp so that changes of the system time don't disconnect clients.
+    long _lastPacketSentTickCount = Environment.TickCount64;
+
     public MqttClientStatistics()
     {
         ConnectedTimestamp = DateTime.UtcNow;
@@ -48,12 +52,15 @@ public sealed class MqttClientStatistics
 
     public long ReceivedPacketsCount => Volatile.Read(ref _statistics._receivedPacketsCount);
 
+    internal long LastPacketSentTickCount => Volatile.Read(ref _lastPacketSentTickCount);
+
     public void HandleReceivedPacket(MqttPacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
 
         // This class is tracking all values from Clients perspective!
         LastPacketSentTimestamp = DateTime.UtcNow;
+        Volatile.Write(ref _lastPacketSentTickCount, Environment.TickCount64);
 
         Interlocked.Increment(ref _statistics._sentPacketsCount);
 

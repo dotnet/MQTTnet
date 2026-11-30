@@ -37,8 +37,9 @@ public sealed class MqttClient : Disposable, IMqttClient
     List<MqttUserProperty> _disconnectUserProperties;
 
     Task _keepAlivePacketsSenderTask;
-    DateTime _lastPacketReceivedTimestamp;
-    DateTime _lastPacketSentTimestamp;
+    // Monotonic timestamps (Environment.TickCount64) so that changes of the system time don't affect the keep alive.
+    long _lastPacketReceivedTimestamp;
+    long _lastPacketSentTimestamp;
 
     CancellationTokenSource _mqttClientAlive;
     MqttPacketDispatcher _packetDispatcher;
@@ -142,7 +143,9 @@ public sealed class MqttClient : Disposable, IMqttClient
                 return connectResult;
             }
 
-            _lastPacketReceivedTimestamp = _lastPacketSentTimestamp = DateTime.UtcNow;
+            var connectedTimestamp = Environment.TickCount64;
+            Volatile.Write(ref _lastPacketReceivedTimestamp, connectedTimestamp);
+            Volatile.Write(ref _lastPacketSentTimestamp, connectedTimestamp);
 
             var keepAliveInterval = Options.KeepAlivePeriod;
             if (connectResult.ServerKeepAlive > 0)
@@ -789,7 +792,7 @@ public sealed class MqttClient : Disposable, IMqttClient
 
         if (packet != null)
         {
-            _lastPacketReceivedTimestamp = DateTime.UtcNow;
+            Volatile.Write(ref _lastPacketReceivedTimestamp, Environment.TickCount64);
         }
 
         return packet;
@@ -895,7 +898,7 @@ public sealed class MqttClient : Disposable, IMqttClient
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        _lastPacketSentTimestamp = DateTime.UtcNow;
+        Volatile.Write(ref _lastPacketSentTimestamp, Environment.TickCount64);
 
         return _adapter.SendPacketAsync(packet, cancellationToken);
     }
@@ -1040,9 +1043,9 @@ public sealed class MqttClient : Disposable, IMqttClient
             while (!cancellationToken.IsCancellationRequested)
             {
                 // Values described here: [MQTT-3.1.2-24].
-                var currentTimestamp = DateTime.UtcNow;
-                var timeWithoutPacketReceived = currentTimestamp - _lastPacketReceivedTimestamp;
-                var timeWithoutPacketSent = currentTimestamp - _lastPacketSentTimestamp;
+                var currentTimestamp = Environment.TickCount64;
+                var timeWithoutPacketReceived = TimeSpan.FromMilliseconds(currentTimestamp - Volatile.Read(ref _lastPacketReceivedTimestamp));
+                var timeWithoutPacketSent = TimeSpan.FromMilliseconds(currentTimestamp - Volatile.Read(ref _lastPacketSentTimestamp));
 
                 // Outbound traffic satisfies the MQTT keep-alive requirement, but inbound silence still requires
                 // a ping to detect a half-open connection.

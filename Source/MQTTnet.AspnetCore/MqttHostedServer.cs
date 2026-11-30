@@ -53,6 +53,10 @@ public sealed class MqttHostedServer : MqttServer, IHostedLifecycleService
 
     Task IHostedLifecycleService.StoppingAsync(CancellationToken cancellationToken)
     {
-        return Task.CompletedTask;
+        // Kestrel waits for open connections when it stops, but MQTT connections only end when the MQTT server closes them.
+        // The host stops the hosted services in reverse order, so Kestrel would stop before the MQTT server and run into
+        // the shutdown timeout. StoppingAsync is called before any StopAsync, so the server is stopped here.
+        // The call in StopAsync is a no-op then.
+        return StopAsync(_mqttFactory.CreateMqttServerStopOptionsBuilder().Build());
     }
 }

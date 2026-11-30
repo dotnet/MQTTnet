@@ -2,10 +2,13 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Hosting.Server;
+using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -61,6 +64,34 @@ public sealed class MqttHostedServer_Tests
         {
             await host.StopAsync();
         }
+    }
+
+    [TestMethod]
+    public async Task Stop_Does_Not_Wait_For_Shutdown_Timeout_With_Connected_Client()
+    {
+        var builder = WebApplication.CreateBuilder();
+        builder.Logging.ClearProviders();
+        builder.WebHost.UseKestrel(k => k.Listen(IPAddress.Loopback, 0, l => l.UseMqtt()));
+        builder.Services.AddHostedMqttServer(o => o.WithoutDefaultEndpoint());
+        builder.Services.AddMqttConnectionHandler();
+        builder.Services.AddConnections();
+        builder.Services.Configure<HostOptions>(o => o.ShutdownTimeout = TimeSpan.FromSeconds(10));
+
+        await using var app = builder.Build();
+        await app.StartAsync();
+
+        var address = app.Services.GetRequiredService<IServer>().Features.Get<IServerAddressesFeature>()!.Addresses.First();
+
+        using var client = new MqttClientFactory().CreateMqttClient();
+        await client.ConnectAsync(new MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", new Uri(address).Port).Build());
+
+        var stopwatch = Stopwatch.StartNew();
+        await app.StopAsync();
+
+        // Kestrel waits for open connections when it stops. If the MQTT server is still running at that point,
+        // the MQTT connections stay open and the host runs into its shutdown timeout.
+        Assert.IsLessThan(5, stopwatch.Elapsed.TotalSeconds);
+        Assert.IsFalse(client.IsConnected);
     }
 
     [TestMethod]

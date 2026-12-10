@@ -169,17 +169,24 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         var addedSubscriptions = new List<string>();
         var finalTopicFilters = new List<MqttTopicFilter>();
 
+        var topicFilters = subscribePacket.TopicFilters;
+
+        // The reason codes must be in the same order as the topic filters of the
+        // SUBSCRIBE packet [MQTT-3.9.3-1], regardless of the processing order below.
+        var reasonCodes = new MqttSubscribeReasonCode[topicFilters.Count];
+
         // The topic filters are order by its QoS so that the higher QoS will win over a
         // lower one.
-        foreach (var topicFilterItem in subscribePacket.TopicFilters.OrderByDescending(f => f.QualityOfServiceLevel))
+        foreach (var index in Enumerable.Range(0, topicFilters.Count).OrderByDescending(i => topicFilters[i].QualityOfServiceLevel))
         {
+            var topicFilterItem = topicFilters[index];
             var interceptorEventArgs = await InterceptSubscribe(topicFilterItem, subscribePacket.UserProperties, cancellationToken).ConfigureAwait(false);
             var topicFilter = interceptorEventArgs.TopicFilter;
             var processSubscription = interceptorEventArgs.ProcessSubscription && interceptorEventArgs.Response.ReasonCode <= MqttSubscribeReasonCode.GrantedQoS2;
 
             result.UserProperties = interceptorEventArgs.UserProperties;
             result.ReasonString = interceptorEventArgs.ReasonString;
-            result.ReasonCodes.Add(interceptorEventArgs.Response.ReasonCode);
+            reasonCodes[index] = interceptorEventArgs.Response.ReasonCode;
 
             if (interceptorEventArgs.CloseConnection)
             {
@@ -200,6 +207,8 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
 
             FilterRetainedApplicationMessages(retainedApplicationMessages, createSubscriptionResult, result);
         }
+
+        result.ReasonCodes.AddRange(reasonCodes);
 
         // This call will add the new subscription to the internal storage.
         // So the event _ClientSubscribedTopicEvent_ must be called afterwards.

@@ -206,6 +206,39 @@ public sealed class Subscribe_Tests : BaseTestClass
     }
 
     [TestMethod]
+    [DataRow(MqttProtocolVersion.V311)]
+    [DataRow(MqttProtocolVersion.V500)]
+    public async Task Response_Contains_Reason_Codes_In_Order_Of_Topic_Filters(MqttProtocolVersion protocolVersion)
+    {
+        using var testEnvironment = CreateTestEnvironment(protocolVersion);
+        await testEnvironment.StartServer();
+        var client = await testEnvironment.ConnectClient();
+
+        // The QoS levels are intentionally not in descending order.
+        var subscribeOptions = new MqttClientSubscribeOptionsBuilder().WithTopicFilter("a")
+            .WithTopicFilter("b", MqttQualityOfServiceLevel.AtLeastOnce)
+            .WithTopicFilter("c", MqttQualityOfServiceLevel.ExactlyOnce)
+            .WithTopicFilter("d")
+            .WithTopicFilter("e", MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        var response = await client.SubscribeAsync(subscribeOptions);
+
+        // The SUBACK must contain the reason codes in the same order as the topic filters
+        // of the SUBSCRIBE packet [MQTT-3.9.3-1].
+        var expectedResultCodes = new[]
+        {
+            MqttClientSubscribeResultCode.GrantedQoS0,
+            MqttClientSubscribeResultCode.GrantedQoS1,
+            MqttClientSubscribeResultCode.GrantedQoS2,
+            MqttClientSubscribeResultCode.GrantedQoS0,
+            MqttClientSubscribeResultCode.GrantedQoS1
+        };
+
+        CollectionAssert.AreEqual(expectedResultCodes, response.Items.Select(i => i.ResultCode).ToList());
+    }
+
+    [TestMethod]
     public async Task Subscribe_Lots_In_Multiple_Requests()
     {
         using var testEnvironment = CreateTestEnvironment();

@@ -339,6 +339,57 @@ public sealed class Session_Tests : BaseTestClass
         Assert.AreEqual(0, receivedMessagesCount);
     }
 
+    [TestMethod]
+    public async Task Cleanup_Of_Lost_Connection_Does_Not_Affect_New_Connection_With_Same_Client_Id()
+    {
+        using var testEnvironment = new TestEnvironment(TestContext, MqttProtocolVersion.V500);
+        var server = await testEnvironment.StartServer();
+
+        const string clientId = "Client1";
+
+        // Hold the cleanup of the lost connection after it was removed from the
+        // client list, so that a new connection with the same client ID can be
+        // accepted before the cleanup goes on.
+        using var releaseCleanup = new ManualResetEventSlim(false);
+        var cleanupReached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var holdCleanup = 0;
+        testEnvironment.ServerLogger.LogMessagePublished += (_, e) =>
+        {
+            if (e.LogMessage.Message.StartsWith("Deleting session for client", StringComparison.Ordinal) &&
+                Interlocked.Exchange(ref holdCleanup, 0) == 1)
+            {
+                cleanupReached.TrySetResult();
+                releaseCleanup.Wait(TimeSpan.FromSeconds(10));
+            }
+        };
+
+        var lostConnectionDisconnected = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        server.ClientDisconnectedAsync += _ =>
+        {
+            lostConnectionDisconnected.TrySetResult();
+            return CompletedTask.Instance;
+        };
+
+        var lostClient = await testEnvironment.ConnectClient(o => o.WithClientId(clientId));
+        Volatile.Write(ref holdCleanup, 1);
+        lostClient.Dispose(); // Closes the socket without sending DISCONNECT.
+        await cleanupReached.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var newClient = await testEnvironment.ConnectClient(o => o.WithClientId(clientId));
+        var newClientHandler = testEnvironment.CreateApplicationMessageHandler(newClient);
+        await newClient.SubscribeAsync("topic");
+
+        releaseCleanup.Set();
+        await lostConnectionDisconnected.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        var sender = await testEnvironment.ConnectClient();
+        await sender.PublishStringAsync("topic", "payload");
+        await LongTestDelay();
+
+        Assert.IsTrue(newClient.IsConnected);
+        Assert.AreEqual(1, newClientHandler.Count);
+    }
+
     static async Task<IMqttClient> ConnectAndSubscribe(TestEnvironment testEnvironment, MqttClientOptionsBuilder options, Action onReceive)
     {
         try

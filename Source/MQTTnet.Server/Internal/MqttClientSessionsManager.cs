@@ -61,20 +61,33 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         }
     }
 
-    public async Task DeleteSessionAsync(string clientId)
+    public Task DeleteSessionAsync(string clientId)
+    {
+        return DeleteSessionAsync(clientId, null);
+    }
+
+    async Task DeleteSessionAsync(string clientId, MqttConnectedClient closedConnection)
     {
         _logger.Verbose("Deleting session for client '{0}'.", clientId);
 
         MqttConnectedClient connection;
-        lock (_clients)
-        {
-            _clients.TryGetValue(clientId, out connection);
-        }
-
-        MqttSession session;
+        MqttSession session = null;
         _sessionsManagementLock.EnterWriteLock();
         try
         {
+            lock (_clients)
+            {
+                _clients.TryGetValue(clientId, out connection);
+            }
+
+            if (closedConnection != null && connection != null)
+            {
+                // A new connection with the same client ID was accepted after the closed connection
+                // left the client list. The session belongs to the new connection now, so keep both.
+                _logger.Verbose("Session of client '{0}' is used by a new connection and is not deleted.", clientId);
+                return;
+            }
+
             if (_sessionsStorage.TryRemoveSession(clientId, out session))
             {
                 _subscriberSessions.Remove(session);
@@ -406,12 +419,16 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
                     {
                         lock (_clients)
                         {
-                            _clients.Remove(connectedClient.Id);
+                            // A takeover can replace this connection after the IsTakenOver check.
+                            if (_clients.TryGetValue(connectedClient.Id, out var currentClient) && currentClient == connectedClient)
+                            {
+                                _clients.Remove(connectedClient.Id);
+                            }
                         }
 
                         if (!_options.EnablePersistentSessions || !ShouldPersistSession(connectedClient))
                         {
-                            await DeleteSessionAsync(connectedClient.Id).ConfigureAwait(false);
+                            await DeleteSessionAsync(connectedClient.Id, connectedClient).ConfigureAwait(false);
                         }
                     }
                 }

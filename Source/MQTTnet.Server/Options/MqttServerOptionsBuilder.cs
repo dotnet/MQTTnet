@@ -157,6 +157,12 @@ public class MqttServerOptionsBuilder
         return this;
     }
 
+    public MqttServerOptionsBuilder WithMaximumConnectPacketSize(uint value)
+    {
+        _options.MaximumConnectPacketSize = value;
+        return this;
+    }
+
     public MqttServerOptionsBuilder WithMaximumPacketSize(uint value)
     {
         _options.MaximumPacketSize = value;

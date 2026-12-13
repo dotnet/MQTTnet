@@ -204,6 +204,26 @@ public class MqttConnectionContextTest
         Assert.IsGreaterThanOrEqualTo(3L, sentResult.Buffer.Length);
     }
 
+    [TestMethod]
+    public async Task TestSendPacketAsyncThrowsWhenPacketExceedsMaximumOutboundPacketSize()
+    {
+        var serializer = new MqttPacketFormatterAdapter(MqttProtocolVersion.V500, new MqttBufferWriter(4096, 65535));
+        var pipe = new DuplexPipeMockup();
+        var connection = new DefaultConnectionContext
+        {
+            Transport = pipe
+        };
+        using var ctx = new MqttConnectionContext(serializer, connection)
+        {
+            MaximumOutboundPacketSize = 16
+        };
+
+        await Assert.ThrowsExactlyAsync<MqttPacketTooLargeException>(() =>
+            ctx.SendPacketAsync(new MqttPublishPacket { Topic = "t", PayloadSegment = new byte[64] }, CancellationToken.None)).ConfigureAwait(false);
+
+        Assert.IsFalse(pipe.Send.Reader.TryRead(out _));
+    }
+
     sealed class Startup
     {
 #pragma warning disable CA1822

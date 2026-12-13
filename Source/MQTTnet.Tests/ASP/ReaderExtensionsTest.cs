@@ -27,6 +27,18 @@ public sealed class ReaderExtensionsTest
     }
 
     [TestMethod]
+    public void TestTryDeserializeRejectsNonConnectFirstPacketWhenProtocolUnknown()
+    {
+        var serializer = new MqttPacketFormatterAdapter(new MqttBufferWriter(4096, 65535));
+
+        var headerOnly = new byte[] { 0x30, 0xFF, 0xFF, 0xFF, 0x7F };
+        var sequence = new ReadOnlySequence<byte>(headerOnly);
+
+        Assert.ThrowsExactly<MqttProtocolViolationException>(() =>
+            serializer.TryDecode(sequence, 0, out _, out _, out _, out _));
+    }
+
+    [TestMethod]
     public void TestTryDeserialize()
     {
         var serializer = new MqttPacketFormatterAdapter(MqttProtocolVersion.V311, new MqttBufferWriter(4096, 65535));

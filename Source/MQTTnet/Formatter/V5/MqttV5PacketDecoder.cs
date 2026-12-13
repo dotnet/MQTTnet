@@ -115,6 +115,7 @@ public sealed class MqttV5PacketDecoder
         packet.ReturnCode = MqttConnectReasonCodeConverter.ToConnectReturnCode(packet.ReasonCode);
 
         var propertiesReader = new MqttV5PropertiesReader(_bufferReader);
+        var hasMaximumPacketSize = false;
         while (propertiesReader.MoveNext())
         {
             if (propertiesReader.CurrentPropertyId == MqttPropertyId.SessionExpiryInterval)
@@ -155,6 +156,12 @@ public sealed class MqttV5PacketDecoder
             }
             else if (propertiesReader.CurrentPropertyId == MqttPropertyId.MaximumPacketSize)
             {
+                if (hasMaximumPacketSize)
+                {
+                    throw new MqttProtocolViolationException("Maximum Packet Size must not be included more than once.");
+                }
+
+                hasMaximumPacketSize = true;
                 packet.MaximumPacketSize = propertiesReader.ReadMaximumPacketSize();
             }
             else if (propertiesReader.CurrentPropertyId == MqttPropertyId.WildcardSubscriptionAvailable)
@@ -233,6 +240,7 @@ public sealed class MqttV5PacketDecoder
         packet.KeepAlivePeriod = _bufferReader.ReadTwoByteInteger();
 
         var propertiesReader = new MqttV5PropertiesReader(_bufferReader);
+        var hasMaximumPacketSize = false;
         while (propertiesReader.MoveNext())
         {
             if (propertiesReader.CurrentPropertyId == MqttPropertyId.SessionExpiryInterval)
@@ -257,6 +265,12 @@ public sealed class MqttV5PacketDecoder
             }
             else if (propertiesReader.CurrentPropertyId == MqttPropertyId.MaximumPacketSize)
             {
+                if (hasMaximumPacketSize)
+                {
+                    throw new MqttProtocolViolationException("Maximum Packet Size must not be included more than once.");
+                }
+
+                hasMaximumPacketSize = true;
                 packet.MaximumPacketSize = propertiesReader.ReadMaximumPacketSize();
             }
             else if (propertiesReader.CurrentPropertyId == MqttPropertyId.RequestResponseInformation)

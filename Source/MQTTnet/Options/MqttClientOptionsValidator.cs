@@ -50,11 +50,6 @@ public static class MqttClientOptionsValidator
             Throw(nameof(options.ReceiveMaximum));
         }
 
-        if (options.MaximumPacketSize > 0)
-        {
-            Throw(nameof(options.MaximumPacketSize));
-        }
-
         // Authentication relevant properties.
 
         if (options.AuthenticationData?.Length > 0)

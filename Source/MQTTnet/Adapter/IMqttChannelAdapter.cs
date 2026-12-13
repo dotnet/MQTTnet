@@ -23,6 +23,18 @@ public interface IMqttChannelAdapter : IDisposable
 
     bool IsSecureConnection { get; }
 
+    public uint MaximumOutboundPacketSize
+    {
+        get => 0;
+        set { }
+    }
+
+    public uint MaximumPacketSize
+    {
+        get => 0;
+        set { }
+    }
+
     MqttPacketFormatterAdapter PacketFormatterAdapter { get; }
 
     Task ConnectAsync(CancellationToken cancellationToken);

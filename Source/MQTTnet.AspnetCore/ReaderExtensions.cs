@@ -8,6 +8,7 @@ using MQTTnet.Adapter;
 using MQTTnet.Exceptions;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
+using MQTTnet.Protocol;
 
 namespace MQTTnet.AspNetCore;
 
@@ -46,6 +47,12 @@ public static class ReaderExtensions
             return false;
         }
 
+        var fixedHeader = copy.First.Span[0];
+        if (formatter.ProtocolVersion == MqttProtocolVersion.Unknown && (fixedHeader >> 4) != (int)MqttControlPacketType.Connect)
+        {
+            throw new MqttProtocolViolationException("First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].");
+        }
+
         if (!TryReadBodyLength(ref copy, maximumPacketSize, out var headerLength, out var bodyLength))
         {
             return false;
@@ -56,7 +63,6 @@ public static class ReaderExtensions
             throw new MqttPacketTooLargeException($"Packet size ({headerLength + bodyLength} bytes) exceeds the configured maximum packet size ({maximumPacketSize} bytes).");
         }
 
-        var fixedHeader = copy.First.Span[0];
         copy = copy.Slice(headerLength);
         if (copy.Length < bodyLength)
         {

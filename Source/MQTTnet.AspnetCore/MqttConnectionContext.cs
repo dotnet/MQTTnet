@@ -103,6 +103,8 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
 
     public MqttPacketFormatterAdapter PacketFormatterAdapter { get; }
 
+    public uint MaximumOutboundPacketSize { get; set; }
+
     public uint MaximumPacketSize { get; set; }
 
     public EndPoint RemoteEndPoint
@@ -226,6 +228,12 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
             try
             {
                 var buffer = PacketFormatterAdapter.Encode(packet);
+
+                var maximumOutboundPacketSize = MaximumOutboundPacketSize;
+                if (maximumOutboundPacketSize > 0 && (uint)buffer.Length > maximumOutboundPacketSize)
+                {
+                    throw new MqttPacketTooLargeException($"Outbound packet size ({buffer.Length} bytes) exceeds the maximum allowed packet size ({maximumOutboundPacketSize} bytes).");
+                }
 
                 if (buffer.Payload.Length == 0)
                 {

@@ -13,6 +13,7 @@ using MQTTnet.Exceptions;
 using MQTTnet.Formatter;
 using MQTTnet.Internal;
 using MQTTnet.Packets;
+using MQTTnet.Protocol;
 
 namespace MQTTnet.Adapter;
 
@@ -53,6 +54,8 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
     public EndPoint LocalEndPoint => _channel.LocalEndPoint;
 
     public bool IsSecureConnection => _channel.IsSecureConnection;
+
+    public uint MaximumOutboundPacketSize { get; set; }
 
     public uint MaximumPacketSize { get; set; }
 
@@ -219,6 +222,12 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
             {
                 var packetBuffer = PacketFormatterAdapter.Encode(packet);
 
+                var maximumOutboundPacketSize = MaximumOutboundPacketSize;
+                if (maximumOutboundPacketSize > 0 && (uint)packetBuffer.Length > maximumOutboundPacketSize)
+                {
+                    throw new MqttPacketTooLargeException($"Outbound packet size ({packetBuffer.Length} bytes) exceeds the maximum allowed packet size ({maximumOutboundPacketSize} bytes).");
+                }
+
                 var localPacketInspector = PacketInspector;
                 if (localPacketInspector != null)
                 {
@@ -358,6 +367,11 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
         }
 
         PacketInspector?.FillReceiveBuffer(buffer);
+
+        if (PacketFormatterAdapter.ProtocolVersion == MqttProtocolVersion.Unknown && (buffer[0] >> 4) != (int)MqttControlPacketType.Connect)
+        {
+            throw new MqttProtocolViolationException("First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].");
+        }
 
         var initialBodyLength = buffer[1] & 127;
         var minHeaderLength = (buffer[1] & 128) != 0 ? 3 : 2;

@@ -70,8 +70,10 @@ public sealed class MqttClientOptions
     public TimeSpan KeepAlivePeriod { get; set; } = TimeSpan.FromSeconds(15);
 
     /// <summary>
-    ///     Gets or sets the maximum packet size.
-    ///     <remarks>MQTT 5.0.0+ feature.</remarks>
+    ///     Gets or sets the maximum packet size in bytes the client will accept from the server.
+    ///     This applies to the entire MQTT packet (fixed header, variable header, and payload).
+    ///     A value of 0 indicates no limit beyond the MQTT protocol maximum (~256 MB).
+    ///     Enforced for both MQTT 5.0 and MQTT 3.1.x (and additionally sent in the CONNECT packet for MQTT 5.0).
     /// </summary>
     public uint MaximumPacketSize { get; set; }
 

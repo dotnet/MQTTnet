@@ -14,6 +14,22 @@ public sealed class MqttServerOptions
 
     public MqttServerKeepAliveOptions KeepAliveOptions { get; } = new();
 
+    /// <summary>
+    ///     Gets or sets the maximum size in bytes of the initial CONNECT packet the server will accept from a client.
+    ///     This applies to the entire MQTT packet (fixed header, variable header, and payload).
+    ///     A value of 0 disables the separate CONNECT limit (falling back to <see cref="MaximumPacketSize" /> if set).
+    ///     Default is 65,535 bytes (64 KiB) to mitigate pre-authentication memory exhaustion.
+    /// </summary>
+    public uint MaximumConnectPacketSize { get; set; } = 65535;
+
+    /// <summary>
+    ///     Gets or sets the maximum packet size in bytes the server will accept from a client.
+    ///     This applies to the entire MQTT packet (fixed header, variable header, and payload).
+    ///     A value of 0 indicates no limit beyond the MQTT protocol maximum (~256 MB).
+    ///     Enforced for both MQTT 5.0 and MQTT 3.1.x clients (reported in CONNACK only for MQTT 5.0).
+    /// </summary>
+    public uint MaximumPacketSize { get; set; }
+
     public int MaxPendingMessagesPerClient { get; set; } = 1000;
 
     public MqttPendingMessagesOverflowStrategy PendingMessagesOverflowStrategy { get; set; } = MqttPendingMessagesOverflowStrategy.DropOldestQueuedMessage;

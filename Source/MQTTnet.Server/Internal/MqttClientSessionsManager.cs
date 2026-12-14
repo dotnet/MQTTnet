@@ -350,6 +350,8 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
         try
         {
+            channelAdapter.MaximumPacketSize = GetEffectiveConnectPacketSize(_options);
+
             var connectPacket = await ReceiveConnectPacket(channelAdapter, cancellationToken).ConfigureAwait(false);
             if (connectPacket == null)
             {
@@ -357,13 +359,19 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
                 return;
             }
 
+            channelAdapter.MaximumPacketSize = _options.MaximumPacketSize;
+            if (channelAdapter.PacketFormatterAdapter.ProtocolVersion == MqttProtocolVersion.V500 && connectPacket.MaximumPacketSize > 0)
+            {
+                channelAdapter.MaximumOutboundPacketSize = connectPacket.MaximumPacketSize;
+            }
+
             var validatingConnectionEventArgs = await ValidateConnection(connectPacket, channelAdapter, cancellationToken).ConfigureAwait(false);
-            var connAckPacket = MqttConnAckPacketFactory.Create(validatingConnectionEventArgs);
+            var connAckPacket = MqttConnAckPacketFactory.Create(validatingConnectionEventArgs, _options.MaximumPacketSize);
 
             if (validatingConnectionEventArgs.ReasonCode != MqttConnectReasonCode.Success)
             {
                 // Send failure response here without preparing a connection and session!
-                await channelAdapter.SendPacketAsync(connAckPacket, cancellationToken).ConfigureAwait(false);
+                await MqttConnectedClient.SendPacketWithOptionalPropertyFallbackAsync(channelAdapter, connAckPacket, cancellationToken).ConfigureAwait(false);
                 return;
             }
 
@@ -687,9 +695,34 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         {
             _logger.Warning("Client '{0}': Connected but did not sent a CONNECT packet.", channelAdapter.RemoteEndPoint);
         }
+        catch (MqttPacketTooLargeException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': CONNECT packet exceeded the maximum allowed packet size.", channelAdapter.RemoteEndPoint);
+            return null;
+        }
+        catch (MqttProtocolViolationException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].", channelAdapter.RemoteEndPoint);
+            return null;
+        }
 
         _logger.Warning("Client '{0}': First received packet was no 'CONNECT' packet [MQTT-3.1.0-1].", channelAdapter.RemoteEndPoint);
         return null;
+    }
+
+    static uint GetEffectiveConnectPacketSize(MqttServerOptions options)
+    {
+        if (options.MaximumConnectPacketSize == 0)
+        {
+            return options.MaximumPacketSize;
+        }
+
+        if (options.MaximumPacketSize == 0)
+        {
+            return options.MaximumConnectPacketSize;
+        }
+
+        return Math.Min(options.MaximumConnectPacketSize, options.MaximumPacketSize);
     }
 
     static bool ShouldPersistSession(MqttConnectedClient connectedClient)

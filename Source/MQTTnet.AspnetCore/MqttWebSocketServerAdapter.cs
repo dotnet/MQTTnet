@@ -16,6 +16,7 @@ namespace MQTTnet.AspNetCore;
 public sealed class MqttWebSocketServerAdapter : IMqttServerAdapter
 {
     IMqttNetLogger _logger = MqttNetNullLogger.Instance;
+    MqttServerOptions _serverOptions;
 
     public Func<IMqttChannelAdapter, Task> ClientHandler { get; set; }
 
@@ -41,7 +42,11 @@ public sealed class MqttWebSocketServerAdapter : IMqttServerAdapter
                 var formatter = new MqttPacketFormatterAdapter(new MqttBufferWriter(4096, 65535));
                 var channel = new MqttWebSocketChannel(webSocket, remoteEndPoint, isSecureConnection, clientCertificate);
 
-                using var channelAdapter = new MqttChannelAdapter(channel, formatter, _logger);
+                using var channelAdapter = new MqttChannelAdapter(channel, formatter, _logger)
+                {
+                    MaximumPacketSize = _serverOptions?.MaximumPacketSize ?? 0
+                };
+
                 await clientHandler(channelAdapter).ConfigureAwait(false);
             }
         }
@@ -53,6 +58,7 @@ public sealed class MqttWebSocketServerAdapter : IMqttServerAdapter
 
     public Task StartAsync(MqttServerOptions options, IMqttNetLogger logger)
     {
+        _serverOptions = options;
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         return Task.CompletedTask;
     }

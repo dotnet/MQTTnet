@@ -10,7 +10,7 @@ namespace MQTTnet.Server.Internal.Formatter;
 
 public static class MqttConnAckPacketFactory
 {
-    public static MqttConnAckPacket Create(ValidatingConnectionEventArgs validatingConnectionEventArgs)
+    public static MqttConnAckPacket Create(ValidatingConnectionEventArgs validatingConnectionEventArgs, uint maximumPacketSize = 0)
     {
         ArgumentNullException.ThrowIfNull(validatingConnectionEventArgs);
 
@@ -33,7 +33,7 @@ public static class MqttConnAckPacketFactory
             UserProperties = validatingConnectionEventArgs.ResponseUserProperties,
 
             ResponseInformation = null,
-            MaximumPacketSize = 0, // Unlimited,
+            MaximumPacketSize = maximumPacketSize, // 0 = Unlimited
             ReceiveMaximum = 0 // Unlimited
         };
 

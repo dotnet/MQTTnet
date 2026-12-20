@@ -34,10 +34,13 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
     // Index over _subscriberSessions so a publish only visits the sessions that can match its topic
     // instead of every subscriber: sessions by topic filter for filters without wildcards (such a
-    // filter only matches the identical topic), plus every session with at least one wildcard filter.
+    // filter only matches the identical topic), plus a tree of the wildcard filters by topic level.
     // Each candidate is still checked against its own subscriptions before anything is delivered.
     readonly Dictionary<string, HashSet<MqttSession>> _subscriberSessionsByExactTopic = new(StringComparer.Ordinal);
-    readonly HashSet<MqttSession> _wildcardSubscriberSessions = [];
+    readonly MqttWildcardSubscriberTree _wildcardSubscriberTree = new();
+
+    // Scratch set for collecting wildcard candidates; only used while holding the sessions read lock, on one thread.
+    [ThreadStatic] static HashSet<MqttSession> _wildcardCandidates;
 
     public MqttClientSessionsManager(MqttServerOptions options, MqttRetainedMessagesManager retainedMessagesManager, MqttServerEventContainer eventContainer, IMqttNetLogger logger)
     {
@@ -461,7 +464,7 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
                 if (IsWildcardTopicFilter(topic))
                 {
-                    _wildcardSubscriberSessions.Add(clientSession);
+                    _wildcardSubscriberTree.Add(topic, clientSession);
                 }
                 else
                 {
@@ -490,7 +493,11 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             {
                 clientSession.RemoveSubscribedTopic(subscriptionTopic);
 
-                if (!IsWildcardTopicFilter(subscriptionTopic))
+                if (IsWildcardTopicFilter(subscriptionTopic))
+                {
+                    _wildcardSubscriberTree.Remove(subscriptionTopic, clientSession);
+                }
+                else
                 {
                     RemoveFromExactTopicIndex(clientSession, subscriptionTopic);
                 }
@@ -500,11 +507,6 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             {
                 // last subscription removed
                 _subscriberSessions.Remove(clientSession);
-                _wildcardSubscriberSessions.Remove(clientSession);
-            }
-            else if (_wildcardSubscriberSessions.Contains(clientSession) && !clientSession.SubscribedTopics.Any(IsWildcardTopicFilter))
-            {
-                _wildcardSubscriberSessions.Remove(clientSession);
             }
         }
         finally
@@ -690,19 +692,32 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             _subscriberSessionsByExactTopic.TryGetValue(topic, out exactSubscribers);
         }
 
-        var candidates = new List<MqttSession>((exactSubscribers?.Count ?? 0) + _wildcardSubscriberSessions.Count);
+        HashSet<MqttSession> wildcardSubscribers = null;
+        if (topic != null && !_wildcardSubscriberTree.IsEmpty)
+        {
+            wildcardSubscribers = _wildcardCandidates ??= [];
+            wildcardSubscribers.Clear();
+            _wildcardSubscriberTree.CollectCandidates(topic, wildcardSubscribers);
+        }
+
+        var candidates = new List<MqttSession>((exactSubscribers?.Count ?? 0) + (wildcardSubscribers?.Count ?? 0));
         if (exactSubscribers != null)
         {
             candidates.AddRange(exactSubscribers);
         }
 
-        foreach (var session in _wildcardSubscriberSessions)
+        if (wildcardSubscribers != null)
         {
-            // A session subscribed to both the exact topic and a wildcard filter is visited once.
-            if (exactSubscribers == null || !exactSubscribers.Contains(session))
+            foreach (var session in wildcardSubscribers)
             {
-                candidates.Add(session);
+                // A session subscribed to both the exact topic and a wildcard filter is visited once.
+                if (exactSubscribers == null || !exactSubscribers.Contains(session))
+                {
+                    candidates.Add(session);
+                }
             }
+
+            wildcardSubscribers.Clear();
         }
 
         return candidates;
@@ -774,10 +789,13 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
             return;
         }
 
-        _wildcardSubscriberSessions.Remove(session);
         foreach (var topic in session.SubscribedTopics)
         {
-            if (!IsWildcardTopicFilter(topic))
+            if (IsWildcardTopicFilter(topic))
+            {
+                _wildcardSubscriberTree.Remove(topic, session);
+            }
+            else
             {
                 RemoveFromExactTopicIndex(session, topic);
             }

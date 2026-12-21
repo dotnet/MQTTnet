@@ -20,7 +20,15 @@ public sealed class MqttV5PacketFormatter : IMqttPacketFormatter
 
     public MqttPacket Decode(ReceivedMqttPacket receivedPacket)
     {
-        return _decoder.Decode(receivedPacket);
+        var packet = _decoder.Decode(receivedPacket);
+        if (packet is MqttConnectPacket connectPacket)
+        {
+            // Apply the peer's preferences at serialization time, after outbound interception.
+            _encoder.AllowResponseInformation = connectPacket.RequestResponseInformation;
+            _encoder.AllowProblemInformation = connectPacket.RequestProblemInformation;
+        }
+
+        return packet;
     }
 
     public MqttPacketBuffer Encode(MqttPacket packet)

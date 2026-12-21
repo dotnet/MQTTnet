@@ -138,6 +138,12 @@ public sealed class ValidatingConnectionEventArgs : EventArgs
     public byte[] ResponseAuthenticationData { get; set; }
 
     /// <summary>
+    ///     Gets or sets the Response Information to include in the MQTT 5 CONNACK
+    ///     if the client requested it. Leave this unset to omit the property.
+    /// </summary>
+    public string ResponseInformation { get; set; }
+
+    /// <summary>
     ///     Gets or sets the response user properties.
     ///     In MQTT 5, user properties are basic UTF-8 string key-value pairs that you can append to almost every type of MQTT
     ///     packet.

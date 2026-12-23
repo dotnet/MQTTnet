@@ -8,10 +8,14 @@ namespace MQTTnet.Server.Internal;
 // only visits the filters that can match its topic instead of every session with a wildcard filter.
 // The result is a superset of the matching sessions: the caller still checks each session's own
 // subscriptions (which apply the '$' topic rule this tree ignores). Filters the tree cannot represent
-// (a wildcard mixed with other characters in one level, '#' before the last level) are kept apart and
-// returned for every topic. Not thread safe: the sessions manager guards it with its sessions lock.
+// (a wildcard mixed with other characters in one level, '#' before the last level, more than
+// MaxIndexedLevels levels) are kept apart and returned for every topic. Not thread safe: the sessions manager guards it with its sessions lock.
 public sealed class MqttWildcardSubscriberTree
 {
+    // Clients choose how many levels a filter and a topic have (up to 65,535). The limit bounds the recursion
+    // in Collect, where a stack overflow would end the process, and the nodes that one filter can create.
+    const int MaxIndexedLevels = 64;
+
     readonly Node _root = new();
 
     // Sessions with a filter the tree cannot represent, with those filters.
@@ -141,19 +145,26 @@ public sealed class MqttWildcardSubscriberTree
             Collect(child, levels, index + 1, candidates);
         }
 
-        // A topic level is never "+" (topics cannot contain wildcards), so this child is the wildcard.
-        if (node.Children.TryGetValue("+", out var singleLevel))
+        // A client can publish to a topic with a "+" level. The lookup above has then already visited this
+        // child; visiting it again would double the work at every level.
+        if (levels[index] != "+" && node.Children.TryGetValue("+", out var singleLevel))
         {
             Collect(singleLevel, levels, index + 1, candidates);
         }
     }
 
     // Splits a filter into the levels to walk; a trailing "#" is returned as isMultiLevel instead of a level.
-    // Returns false for a filter whose wildcards are not whole levels, or with "#" before the last level.
+    // Returns false for a filter whose wildcards are not whole levels, with "#" before the last level, or with
+    // more than MaxIndexedLevels levels.
     static bool TrySplit(string topicFilter, out string[] levels, out bool isMultiLevel)
     {
         levels = topicFilter.Split(MqttTopicFilterComparer.LevelSeparator);
         isMultiLevel = false;
+
+        if (levels.Length > MaxIndexedLevels)
+        {
+            return false;
+        }
 
         for (var i = 0; i < levels.Length; i++)
         {

@@ -84,8 +84,108 @@ public sealed class Wildcard_Subscriber_Tree_Tests
         }
     }
 
+    [TestMethod]
+    public void Very_Deep_Filter_And_Topic()
+    {
+        var tree = new MqttWildcardSubscriberTree();
+        using var sessions = new SessionFactory();
+        var deep = sessions.Create("deep");
+        var multiLevel = sessions.Create("multiLevel");
+
+        // 65,535 levels is the most that fits in an MQTT string.
+        var topic = new string('/', 65534);
+        tree.Add(topic + "+", deep);
+        tree.Add(topic + "#", deep);
+        tree.Add("/#", multiLevel);
+
+        var candidates = new HashSet<MqttSession>();
+        tree.CollectCandidates(topic, candidates);
+        Assert.Contains(deep, candidates);
+        Assert.Contains(multiLevel, candidates);
+
+        // The session stays a candidate until its last deep filter is removed.
+        tree.Remove(topic + "+", deep);
+        candidates.Clear();
+        tree.CollectCandidates(topic, candidates);
+        Assert.Contains(deep, candidates);
+
+        tree.Remove(topic + "#", deep);
+        tree.Remove("/#", multiLevel);
+        Assert.IsTrue(tree.IsEmpty);
+    }
+
+    [TestMethod]
+    [DataRow(63)]
+    [DataRow(64)]
+    [DataRow(65)]
+    public void Filters_Around_The_Indexed_Depth_Match(int levels)
+    {
+        var tree = new MqttWildcardSubscriberTree();
+        using var sessions = new SessionFactory();
+        var session = sessions.Create("a");
+        var topic = string.Join("/", Enumerable.Repeat("a", levels));
+
+        foreach (var filter in new[] { topic[..^1] + "+", topic[..^1] + "#", topic + "/#" })
+        {
+            Assert.AreEqual(MqttTopicFilterCompareResult.IsMatch, MqttTopicFilterComparer.Compare(topic, filter));
+            tree.Add(filter, session);
+            var candidates = new HashSet<MqttSession>();
+            tree.CollectCandidates(topic, candidates);
+            Assert.Contains(session, candidates);
+            tree.Remove(filter, session);
+            Assert.IsTrue(tree.IsEmpty);
+        }
+    }
+
+    // The server does not reject a published topic with wildcards. Without the check for a "+" level in the
+    // topic, this walk takes 2^60 steps.
+    [TestMethod]
+    public void Topic_Of_Single_Level_Wildcards_Is_Walked_Once()
+    {
+        var tree = new MqttWildcardSubscriberTree();
+        using var sessions = new SessionFactory();
+        var session = sessions.Create("a");
+        var path = string.Join("/", Enumerable.Repeat("+", 60));
+        tree.Add(path, session);
+
+        var candidates = new HashSet<MqttSession>();
+        var walk = Task.Run(() => tree.CollectCandidates(path, candidates));
+        Assert.IsTrue(walk.Wait(TimeSpan.FromSeconds(10)), "The walk did not finish.");
+        Assert.Contains(session, candidates);
+    }
+
     static string RandomPath(Random random, string[] levels)
     {
         return string.Join("/", Enumerable.Range(0, random.Next(1, 5)).Select(_ => levels[random.Next(levels.Length)]));
+    }
+
+    sealed class SessionFactory : IDisposable
+    {
+        readonly MqttServerEventContainer _events = new();
+        readonly MqttServerOptions _options = new MqttServerOptionsBuilder().Build();
+        readonly MqttRetainedMessagesManager _retained;
+        readonly List<MqttSession> _sessions = [];
+        readonly MqttClientSessionsManager _sessionsManager;
+
+        public SessionFactory()
+        {
+            var logger = new MqttNetNullLogger();
+            _retained = new MqttRetainedMessagesManager(_events, logger);
+            _sessionsManager = new MqttClientSessionsManager(_options, _retained, _events, logger);
+        }
+
+        public MqttSession Create(string clientId)
+        {
+            var session = new MqttSession(new MqttConnectPacket { ClientId = clientId }, new Hashtable(), _options, _events, _retained, _sessionsManager);
+            _sessions.Add(session);
+            return session;
+        }
+
+        public void Dispose()
+        {
+            _sessions.ForEach(s => s.Dispose());
+            _sessionsManager.Dispose();
+            _retained.Dispose();
+        }
     }
 }

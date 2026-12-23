@@ -120,6 +120,71 @@ public sealed class Session_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Resumed_Session_Resends_PubRel_Instead_Of_Released_Publish()
+    {
+        using var testEnvironment = CreateTestEnvironment();
+        await testEnvironment.StartServer(o => o.WithPersistentSessions());
+        var clientId = TestContext.TestName;
+
+        async Task<TPacket> Expect<TPacket>(ILowLevelMqttClient client) where TPacket : MqttPacket
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var packet = await client.ReceiveAsync(timeout.Token);
+            TestContext.WriteLine($"Received: {packet}");
+            Assert.IsInstanceOfType<TPacket>(packet);
+            return (TPacket)packet;
+        }
+
+        async Task<ILowLevelMqttClient> Connect(bool sessionPresent)
+        {
+            var client = await testEnvironment.ConnectLowLevelClient();
+            await client.SendAsync(new MqttConnectPacket { ClientId = clientId, CleanSession = false, SessionExpiryInterval = 60 }, CancellationToken.None);
+            Assert.AreEqual(sessionPresent, (await Expect<MqttConnAckPacket>(client)).IsSessionPresent);
+            return client;
+        }
+
+        var subscriber = await Connect(false);
+        await subscriber.SendAsync(
+            new MqttSubscribePacket { PacketIdentifier = 1, TopicFilters = { new MqttTopicFilter { Topic = "released", QualityOfServiceLevel = MqttQualityOfServiceLevel.ExactlyOnce } } },
+            CancellationToken.None);
+        await Expect<MqttSubAckPacket>(subscriber);
+
+        var publisher = await testEnvironment.ConnectClient();
+        await publisher.PublishStringAsync("released", "payload", MqttQualityOfServiceLevel.ExactlyOnce);
+
+        var publish = await Expect<MqttPublishPacket>(subscriber);
+        await subscriber.SendAsync(new MqttPubRecPacket { PacketIdentifier = publish.PacketIdentifier }, CancellationToken.None);
+        Assert.AreEqual(publish.PacketIdentifier, (await Expect<MqttPubRelPacket>(subscriber)).PacketIdentifier);
+
+        // Drop the connection before PUBCOMP.
+        subscriber.Dispose();
+        await LongTestDelay();
+
+        var resumed = await Connect(true);
+
+        // MQTT-4.4.0-1: resend the unacknowledged PUBREL; MQTT-4.3.3-6: never re-send the PUBLISH after PUBREL.
+        Assert.AreEqual(publish.PacketIdentifier, (await Expect<MqttPubRelPacket>(resumed)).PacketIdentifier);
+        await resumed.SendAsync(new MqttPubCompPacket { PacketIdentifier = publish.PacketIdentifier }, CancellationToken.None);
+
+        using (var quiet = new CancellationTokenSource(TimeSpan.FromSeconds(1)))
+        {
+            MqttPacket unexpected = null;
+            try
+            {
+                unexpected = await resumed.ReceiveAsync(quiet.Token);
+            }
+            catch (Exception) when (quiet.IsCancellationRequested)
+            {
+                // The low level client reports the cancelled receive as a closed connection.
+            }
+
+            Assert.IsNull(unexpected, $"Unexpected packet after PUBCOMP: {unexpected}");
+        }
+
+        resumed.Dispose();
+    }
+
+    [TestMethod]
     public async Task Do_Not_Use_Expired_Session()
     {
         using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);

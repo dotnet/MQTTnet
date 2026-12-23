@@ -5,6 +5,8 @@
 using System.Text;
 using MQTTnet.Formatter;
 using MQTTnet.Internal;
+using MQTTnet.LowLevelClient;
+using MQTTnet.Packets;
 using MQTTnet.Protocol;
 using MQTTnet.Tests.Mockups;
 
@@ -61,6 +63,60 @@ public sealed class Session_Tests : BaseTestClass
         // Session should NOT be present for MQTT v311 and initial CleanSession == true
 
         Assert.IsFalse(result.IsSessionPresent, "Session present");
+    }
+
+    [TestMethod]
+    [DataRow(MqttQualityOfServiceLevel.AtLeastOnce)]
+    [DataRow(MqttQualityOfServiceLevel.ExactlyOnce)]
+    public async Task Resumed_Session_Resends_Unacknowledged_Publish_With_Original_Identifier(MqttQualityOfServiceLevel qos)
+    {
+        using var testEnvironment = CreateTestEnvironment();
+        await testEnvironment.StartServer(o => o.WithPersistentSessions());
+        var clientId = TestContext.TestName + "_" + qos;
+
+        async Task<(ILowLevelMqttClient Client, MqttConnAckPacket ConnAck)> Connect()
+        {
+            var client = await testEnvironment.ConnectLowLevelClient();
+            await client.SendAsync(new MqttConnectPacket { ClientId = clientId, CleanSession = false, SessionExpiryInterval = 60 }, CancellationToken.None);
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            return (client, (MqttConnAckPacket)await client.ReceiveAsync(timeout.Token));
+        }
+
+        var (subscriber, _) = await Connect();
+        await subscriber.SendAsync(
+            new MqttSubscribePacket { PacketIdentifier = 1, TopicFilters = { new MqttTopicFilter { Topic = "replay", QualityOfServiceLevel = qos } } },
+            CancellationToken.None);
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+        {
+            Assert.IsInstanceOfType<MqttSubAckPacket>(await subscriber.ReceiveAsync(timeout.Token));
+        }
+
+        var publisher = await testEnvironment.ConnectClient();
+        await publisher.PublishStringAsync("replay", "payload", qos);
+
+        MqttPublishPacket original;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+        {
+            original = (MqttPublishPacket)await subscriber.ReceiveAsync(timeout.Token);
+        }
+
+        // Drop the connection without acknowledging the PUBLISH.
+        subscriber.Dispose();
+        await LongTestDelay();
+
+        var (resumed, connAck) = await Connect();
+        MqttPublishPacket replayed;
+        using (var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+        {
+            replayed = (MqttPublishPacket)await resumed.ReceiveAsync(timeout.Token);
+        }
+
+        TestContext.WriteLine($"Original: id={original.PacketIdentifier} dup={original.Dup}; replayed: id={replayed.PacketIdentifier} dup={replayed.Dup}");
+        Assert.IsTrue(connAck.IsSessionPresent);
+        Assert.IsFalse(original.Dup);
+        Assert.AreEqual(original.PacketIdentifier, replayed.PacketIdentifier, "MQTT-4.4.0-1: resend with the original Packet Identifier.");
+        Assert.IsTrue(replayed.Dup, "MQTT-3.3.1-1: a re-delivered PUBLISH must have DUP set.");
+        resumed.Dispose();
     }
 
     [TestMethod]

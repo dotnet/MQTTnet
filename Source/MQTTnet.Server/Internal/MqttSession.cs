@@ -181,8 +181,6 @@ public sealed class MqttSession : IDisposable
     public void Recover()
     {
         // TODO: Keep the bus and only insert pending items again.
-        // TODO: Check if packet identifier must be restarted or not.
-        // TODO: Recover package identifier.
 
         /*
             The Session state in the Client consists of:
@@ -198,20 +196,26 @@ public sealed class MqttSession : IDisposable
             ·         Optionally, QoS 0 messages pending transmission to the Client.
          */
 
-        // Create a copy of all currently unacknowledged publish packets and clear the storage.
-        // We must re-enqueue them in order to trigger other code.
+        // Replay previously admitted publishes with their original packet identifiers [MQTT-4.4.0-1].
+        // They are not passed through EnqueueDataPacket so they are neither renumbered nor subject to the overflow strategy again.
         List<MqttPublishPacket> unacknowledgedPublishPackets;
         lock (_unacknowledgedPublishPackets)
         {
             unacknowledgedPublishPackets = _unacknowledgedPublishPackets.ToList();
-            _unacknowledgedPublishPackets.Clear();
         }
 
+        var queuedPackets = new HashSet<MqttPacket>(_packetBus.ExportPackets(MqttPacketBusPartition.Data), ReferenceEqualityComparer.Instance);
         _packetBus.Clear();
 
         foreach (var publishPacket in unacknowledgedPublishPackets)
         {
-            EnqueueDataPacket(new MqttPacketBusItem(publishPacket));
+            if (!queuedPackets.Contains(publishPacket))
+            {
+                // Already sent at least once, so this is a re-delivery [MQTT-3.3.1-1].
+                publishPacket.Dup = true;
+            }
+
+            _packetBus.EnqueueItem(new MqttPacketBusItem(publishPacket), MqttPacketBusPartition.Data);
         }
     }
 

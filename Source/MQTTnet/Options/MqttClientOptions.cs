@@ -41,6 +41,8 @@ public sealed class MqttClientOptions
     ///     This mode is ideal when the client only publishes messages.
     ///     It can also connect as a durable client using a persistent connection.
     ///     In this mode, the broker will store subscription information, and undelivered messages for the client.
+    ///     Hint: When using MQTT 5.0.0+ (default) the <see cref="SessionExpiryInterval" /> must be greater than 0 as well.
+    ///     Otherwise the session ends when the connection is closed.
     /// </summary>
     public bool CleanSession { get; set; } = true;
 
@@ -102,7 +104,9 @@ public sealed class MqttClientOptions
 
     /// <summary>
     ///     Gets or sets the session expiry interval.
-    ///     The time after a session expires when it's not actively used.
+    ///     The time in seconds after which the session expires once the connection is closed.
+    ///     The default value is 0 which means that the session ends when the connection is closed.
+    ///     The value <see cref="uint.MaxValue" /> means that the session does not expire.
     ///     <remarks>MQTT 5.0.0+ feature.</remarks>
     /// </summary>
     public uint SessionExpiryInterval { get; set; }

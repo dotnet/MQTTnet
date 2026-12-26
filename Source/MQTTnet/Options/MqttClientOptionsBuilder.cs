@@ -100,6 +100,8 @@ public sealed class MqttClientOptionsBuilder
 
     /// <summary>
     ///     Clean session is used in MQTT versions below 5.0.0. It is the same as setting "CleanStart".
+    ///     Hint: When using MQTT 5.0.0+ (default) the value <c>false</c> alone does not keep the session after the connection is
+    ///     closed. The session expiry interval must be greater than 0 as well (see <see cref="WithSessionExpiryInterval" />).
     /// </summary>
     public MqttClientOptionsBuilder WithCleanSession(bool value = true)
     {
@@ -109,6 +111,8 @@ public sealed class MqttClientOptionsBuilder
 
     /// <summary>
     ///     Clean start is used in MQTT versions 5.0.0 and higher. It is the same as setting "CleanSession".
+    ///     Hint: When using MQTT 5.0.0+ (default) the value <c>false</c> alone does not keep the session after the connection is
+    ///     closed. The session expiry interval must be greater than 0 as well (see <see cref="WithSessionExpiryInterval" />).
     /// </summary>
     public MqttClientOptionsBuilder WithCleanStart(bool value = true)
     {
@@ -307,6 +311,12 @@ public sealed class MqttClientOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    ///     Sets the requested time in seconds for which the broker keeps the session after the connection is closed.
+    ///     The default value is 0 which means that the session ends when the connection is closed.
+    ///     The value <see cref="uint.MaxValue" /> means that the session does not expire.
+    ///     <remarks>MQTT 5.0.0+ feature.</remarks>
+    /// </summary>
     public MqttClientOptionsBuilder WithSessionExpiryInterval(uint sessionExpiryInterval)
     {
         _options.SessionExpiryInterval = sessionExpiryInterval;

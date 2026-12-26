@@ -31,7 +31,7 @@ It is compatible with mostly any supported .NET Framework version and CPU archit
 * No external dependencies
 
 \* Tested on local machine (Intel i7 8700K) with MQTTnet client and server running in the same process using the TCP
-channel. The app for verification is part of this repository and stored in _/Tests/MQTTnet.TestApp.NetCore_.
+channel. To run the client and server test, open [Source/MQTTnet.TestApp](Source/MQTTnet.TestApp) and select `3`.
 
 ### Client
 

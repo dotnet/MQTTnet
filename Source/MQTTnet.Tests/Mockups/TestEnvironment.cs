@@ -253,7 +253,7 @@ public sealed class TestEnvironment : IDisposable
             if (TestContext != null)
             {
                 // Null is used when the client id is assigned from the server!
-                if (!string.IsNullOrEmpty(e.ClientId) && !e.ClientId.StartsWith(TestContext.TestName, StringComparison.InvariantCulture))
+                if (!string.IsNullOrWhiteSpace(e.ClientId) && !e.ClientId.StartsWith(TestContext.TestName, StringComparison.InvariantCulture))
                 {
                     TrackException(new InvalidOperationException($"Invalid client ID used ({e.ClientId}). It must start with UnitTest name."));
                     e.ReasonCode = MqttConnectReasonCode.ClientIdentifierNotValid;

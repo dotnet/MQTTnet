@@ -29,7 +29,7 @@ public sealed class MqttProxyException : MqttCommunicationException
 
     static string BuildMessage(MqttProxyErrorCode errorCode, string message, string proxyAddress)
     {
-        if (string.IsNullOrEmpty(proxyAddress))
+        if (string.IsNullOrWhiteSpace(proxyAddress))
         {
             return $"Proxy error '{errorCode}': {message}";
         }

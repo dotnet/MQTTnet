@@ -3,6 +3,10 @@
 
 # CA1031: Do not catch general exception types
 
+# MQTTNET0001: Use string.IsNullOrWhiteSpace instead of string.IsNullOrEmpty
+# If spaces are valid (topics, payloads, passwords, ...) disable the rule for that line and state the reason.
+dotnet_diagnostic.MQTTNET0001.severity = error
+
 # Microsoft .NET properties
 csharp_new_line_before_members_in_object_initializers = false
 csharp_preferred_modifier_order = public, private, protected, internal, new, abstract, virtual, sealed, override, static, readonly, extern, unsafe, volatile, async:suggestion

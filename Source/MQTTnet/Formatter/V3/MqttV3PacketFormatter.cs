@@ -793,7 +793,9 @@ public sealed class MqttV3PacketFormatter : IMqttPacketFormatter
     {
         ArgumentNullException.ThrowIfNull(packet);
 
+        #pragma warning disable MQTTNET0001 // Only a zero-length client ID is special [MQTT-3.1.3-7].
         if (string.IsNullOrEmpty(packet.ClientId) && !packet.CleanSession)
+        #pragma warning restore MQTTNET0001
         {
             throw new MqttProtocolViolationException("CleanSession must be set if ClientId is empty [MQTT-3.1.3-7].");
         }

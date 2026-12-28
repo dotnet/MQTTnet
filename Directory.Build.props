@@ -31,4 +31,11 @@
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
     </PropertyGroup>
 
+    <!-- Enforces the coding guidelines of this repository in every project. The analyzer is not part of the nugets. -->
+    <ItemGroup Condition="'$(MSBuildProjectName)' != 'MQTTnet.Analyzers'">
+        <ProjectReference Include="$(MSBuildThisFileDirectory)Source\MQTTnet.Analyzers\MQTTnet.Analyzers.csproj"
+                          OutputItemType="Analyzer"
+                          ReferenceOutputAssembly="false" />
+    </ItemGroup>
+
 </Project>

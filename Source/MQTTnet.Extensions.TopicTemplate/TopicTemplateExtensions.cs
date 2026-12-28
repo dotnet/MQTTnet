@@ -27,7 +27,9 @@ public static class TopicTemplateExtensions
     ///     cref="BuildResponse" />
     public static MqttApplicationMessageBuilder AsResponseTo(this MqttApplicationMessageBuilder builder, MqttApplicationMessage message)
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (!string.IsNullOrEmpty(message.ResponseTopic))
+        #pragma warning restore MQTTNET0001
         {
             throw new ArgumentException("message does not have a response topic");
         }

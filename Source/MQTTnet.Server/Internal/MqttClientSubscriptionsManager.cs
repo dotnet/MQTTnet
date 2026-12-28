@@ -195,7 +195,9 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
                 result.CloseConnection = true;
             }
 
+            #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
             if (!processSubscription || string.IsNullOrEmpty(topicFilter.Topic))
+            #pragma warning restore MQTTNET0001
             {
                 continue;
             }

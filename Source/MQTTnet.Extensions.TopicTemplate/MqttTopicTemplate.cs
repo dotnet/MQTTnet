@@ -152,7 +152,7 @@ public sealed class MqttTopicTemplate : IEquatable<MqttTopicTemplate>
             root = root == null ? topic : CommonPrefix(root, topic);
         }
 
-        if (string.IsNullOrEmpty(root))
+        if (string.IsNullOrWhiteSpace(root))
         {
             return new MqttTopicTemplate(MqttTopicFilterComparer.MultiLevelWildcard.ToString());
         }
@@ -276,7 +276,7 @@ public sealed class MqttTopicTemplate : IEquatable<MqttTopicTemplate>
     /// <returns>the topic template (without the parameter)</returns>
     public MqttTopicTemplate WithoutParameter(string parameter)
     {
-        if (string.IsNullOrEmpty(parameter) || !_parameterSegments.Contains(parameter))
+        if (string.IsNullOrWhiteSpace(parameter) || !_parameterSegments.Contains(parameter))
         {
             throw new ArgumentException("topic template parameter must exist.");
         }
@@ -303,7 +303,7 @@ public sealed class MqttTopicTemplate : IEquatable<MqttTopicTemplate>
     /// <returns>the topic template (without the parameter)</returns>
     public MqttTopicTemplate WithParameter(string parameter, string value)
     {
-        if (value == null || string.IsNullOrEmpty(parameter) || !_parameterSegments.Contains(parameter) || value.Contains(MqttTopicFilterComparer.LevelSeparator) ||
+        if (value == null || string.IsNullOrWhiteSpace(parameter) || !_parameterSegments.Contains(parameter) || value.Contains(MqttTopicFilterComparer.LevelSeparator) ||
             value.Contains(MqttTopicFilterComparer.SingleLevelWildcard) || value.Contains(MqttTopicFilterComparer.MultiLevelWildcard))
         {
             throw new ArgumentException("parameter must exist and value must not contain slashes or wildcard.");

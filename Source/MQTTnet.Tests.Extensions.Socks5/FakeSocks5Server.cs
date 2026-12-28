@@ -367,7 +367,7 @@ internal sealed class FakeSocks5Server : IAsyncDisposable
                 reply[1] = rep;
                 reply[2] = replyReserved;
                 reply[3] = 0x04;
-                if (!string.IsNullOrEmpty(replyHost) && IPAddress.TryParse(replyHost, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6)
+                if (!string.IsNullOrWhiteSpace(replyHost) && IPAddress.TryParse(replyHost, out var ip) && ip.AddressFamily == AddressFamily.InterNetworkV6)
                 {
                     var bytes = ip.GetAddressBytes();
                     Buffer.BlockCopy(bytes, 0, reply, 4, 16);
@@ -379,7 +379,7 @@ internal sealed class FakeSocks5Server : IAsyncDisposable
 
             case 0x03:
             {
-                var host = string.IsNullOrEmpty(replyHost) ? "0.0.0.0" : replyHost;
+                var host = string.IsNullOrWhiteSpace(replyHost) ? "0.0.0.0" : replyHost;
                 var hostBytes = Encoding.UTF8.GetBytes(host);
                 if (hostBytes.Length > 255)
                 {
@@ -405,7 +405,7 @@ internal sealed class FakeSocks5Server : IAsyncDisposable
                 reply[1] = rep;
                 reply[2] = replyReserved;
                 reply[3] = 0x01;
-                if (!string.IsNullOrEmpty(replyHost) && IPAddress.TryParse(replyHost, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork)
+                if (!string.IsNullOrWhiteSpace(replyHost) && IPAddress.TryParse(replyHost, out var ip) && ip.AddressFamily == AddressFamily.InterNetwork)
                 {
                     var bytes = ip.GetAddressBytes();
                     Buffer.BlockCopy(bytes, 0, reply, 4, 4);

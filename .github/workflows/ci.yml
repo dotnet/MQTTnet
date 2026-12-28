@@ -63,6 +63,9 @@ jobs:
       - name: Execute tests
         run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
 
+      - name: Execute analyzer tests
+        run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests.Analyzers/MQTTnet.Tests.Analyzers.csproj
+
   sign:
     needs: build
     runs-on: windows-latest # Code signing must run on a Windows agent for Authenticode signing (dll/exe)

@@ -26,6 +26,14 @@ public sealed class MqttApplicationMessageBuilder_Tests
     }
 
     [TestMethod]
+    public void CreateApplicationMessage_Whitespace_Topic_And_Payload()
+    {
+        var message = new MqttApplicationMessageBuilder().WithTopic(" ").WithPayload(" ").Build();
+        Assert.AreEqual(" ", message.Topic);
+        Assert.AreEqual(" ", Encoding.UTF8.GetString(message.Payload));
+    }
+
+    [TestMethod]
     public void CreateApplicationMessage_TimeStampPayload()
     {
         var message = new MqttApplicationMessageBuilder().WithTopic("xyz").WithPayload(TimeSpan.FromSeconds(360).ToString()).Build();

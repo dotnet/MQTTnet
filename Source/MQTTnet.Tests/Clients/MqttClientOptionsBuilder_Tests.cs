@@ -73,4 +73,12 @@ public class MqttClientOptionsBuilder_Tests
 
         Assert.AreEqual(8883, endPoint.Port);
     }
+
+    [TestMethod]
+    public void WithWillPayload_Keeps_Whitespace()
+    {
+        var options = new MqttClientOptionsBuilder().WithTcpServer("localhost").WithWillTopic("A").WithWillPayload(" ").Build();
+
+        CollectionAssert.AreEqual(new byte[] { 0x20 }, options.WillPayload);
+    }
 }

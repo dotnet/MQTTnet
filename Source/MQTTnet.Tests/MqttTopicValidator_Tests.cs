@@ -30,6 +30,14 @@ public sealed class MqttTopicValidator_Tests
     }
 
     [TestMethod]
+    public void Valid_Topic_Whitespace()
+    {
+        // The topic must have at least one character, but spaces are allowed [MQTT-4.7.3-1].
+        MqttTopicValidator.ThrowIfInvalid(" ");
+        MqttTopicValidator.ThrowIfInvalidSubscribe(" ");
+    }
+
+    [TestMethod]
     public void Valid_Topic()
     {
         MqttTopicValidator.ThrowIfInvalid("/a/b/c");

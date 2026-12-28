@@ -134,4 +134,26 @@ public sealed class Publishing_Tests : BaseTestClass
         receivedMessagesTwo.AssertReceivedCountEquals(0);
         receivedMessagesThree.AssertReceivedCountEquals(1);
     }
+
+    [TestMethod]
+    [DataRow(MqttProtocolVersion.V311)]
+    [DataRow(MqttProtocolVersion.V500)]
+    public async Task Publish_Whitespace_Topic_And_Payload(MqttProtocolVersion protocolVersion)
+    {
+        using var testEnvironment = CreateTestEnvironment(protocolVersion);
+        await testEnvironment.StartServer();
+
+        var receiver = await testEnvironment.ConnectClient();
+        await receiver.SubscribeAsync(" ");
+        var receivedMessages = testEnvironment.CreateApplicationMessageHandler(receiver);
+
+        var sender = await testEnvironment.ConnectClient();
+        await sender.PublishStringAsync(" ", " ", MqttQualityOfServiceLevel.AtLeastOnce);
+
+        await LongTestDelay();
+
+        receivedMessages.AssertReceivedCountEquals(1);
+        Assert.AreEqual(" ", receivedMessages.ReceivedEventArgs[0].ApplicationMessage.Topic);
+        Assert.AreEqual(" ", receivedMessages.ReceivedEventArgs[0].ApplicationMessage.ConvertPayloadToString());
+    }
 }

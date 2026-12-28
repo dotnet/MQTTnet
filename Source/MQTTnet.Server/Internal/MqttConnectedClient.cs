@@ -157,7 +157,7 @@ public sealed class MqttConnectedClient : IDisposable
                 if (disconnectOptions != null)
                 {
                     if (disconnectOptions.ReasonCode != MqttDisconnectReasonCode.NormalDisconnection || disconnectOptions.UserProperties?.Count > 0 ||
-                        !string.IsNullOrEmpty(disconnectOptions.ReasonString) || !string.IsNullOrEmpty(disconnectOptions.ServerReference))
+                        !string.IsNullOrWhiteSpace(disconnectOptions.ReasonString) || !string.IsNullOrWhiteSpace(disconnectOptions.ServerReference))
                     {
                         // It is very important to send the DISCONNECT packet here BEFORE cancelling the
                         // token because the entire connection is closed (disposed) as soon as the cancellation
@@ -326,7 +326,9 @@ public sealed class MqttConnectedClient : IDisposable
 
         lock (_topicAlias)
         {
+            #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
             if (!string.IsNullOrEmpty(publishPacket.Topic))
+            #pragma warning restore MQTTNET0001
             {
                 _topicAlias[publishPacket.TopicAlias] = publishPacket.Topic;
             }

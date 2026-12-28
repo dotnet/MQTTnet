@@ -16,7 +16,9 @@ public class BlobCertificateProvider(byte[] blob) : ICertificateProvider
     {
         #if NET10_0_OR_GREATER
 
+        #pragma warning disable MQTTNET0001 // Spaces are a valid password.
         if (string.IsNullOrEmpty(Password))
+        #pragma warning restore MQTTNET0001
         {
             return X509CertificateLoader.LoadCertificate(Blob);
         }
@@ -25,7 +27,9 @@ public class BlobCertificateProvider(byte[] blob) : ICertificateProvider
 
         #else
 
+        #pragma warning disable MQTTNET0001 // Spaces are a valid password.
         if (string.IsNullOrEmpty(Password))
+        #pragma warning restore MQTTNET0001
         {
             // Use a different overload when no password is specified. Otherwise, the constructor will fail.
             return new X509Certificate2(Blob);

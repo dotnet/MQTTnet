@@ -19,6 +19,15 @@ public sealed class Socks5ProxyOptionsValidation_Tests
     }
 
     [TestMethod]
+    public void Whitespace_Host_Throws()
+    {
+        var builder = new Socks5ProxyOptionsBuilder().WithHost(" ");
+
+        Assert.ThrowsExactly<InvalidOperationException>(() => builder.Build());
+        Assert.ThrowsExactly<ArgumentException>(() => _ = new Socks5StreamProvider(new Socks5ProxyOptions { Host = " ", Port = 1080 }));
+    }
+
+    [TestMethod]
     public void Builder_Build_With_Invalid_Port_Throws()
     {
         var builder = new Socks5ProxyOptionsBuilder()

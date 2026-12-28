@@ -16,7 +16,7 @@ public sealed class Socks5ProxyOptionsBuilder
 
     public Socks5ProxyOptions Build()
     {
-        if (string.IsNullOrEmpty(_options.Host))
+        if (string.IsNullOrWhiteSpace(_options.Host))
         {
             throw new InvalidOperationException("A SOCKS5 proxy host must be configured via WithHost.");
         }
@@ -31,12 +31,12 @@ public sealed class Socks5ProxyOptionsBuilder
             throw new InvalidOperationException("The SOCKS5 handshake timeout must be greater than zero.");
         }
 
-        if (string.IsNullOrEmpty(_options.Username) && _options.Password is { Length: > 0 })
+        if (string.IsNullOrWhiteSpace(_options.Username) && _options.Password is { Length: > 0 })
         {
             throw new InvalidOperationException("A SOCKS5 password cannot be configured without a username.");
         }
 
-        if (!string.IsNullOrEmpty(_options.Username) && (_options.Password == null || _options.Password.Length == 0))
+        if (!string.IsNullOrWhiteSpace(_options.Username) && (_options.Password == null || _options.Password.Length == 0))
         {
             throw new InvalidOperationException("A SOCKS5 password must be configured when a username is set.");
         }

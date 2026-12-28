@@ -37,7 +37,7 @@ public sealed class Assigned_Client_ID_Tests : BaseTestClass
         var server = await testEnvironment.StartServer();
         server.ValidatingConnectionAsync += e =>
         {
-            if (string.IsNullOrEmpty(e.ClientId))
+            if (string.IsNullOrWhiteSpace(e.ClientId))
             {
                 e.AssignedClientIdentifier = assignedClientId;
                 e.ReasonCode = MqttConnectReasonCode.Success;

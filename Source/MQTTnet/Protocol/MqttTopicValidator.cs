@@ -20,7 +20,9 @@ public static class MqttTopicValidator
 
     public static void ThrowIfInvalid(string topic)
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(topic))
+        #pragma warning restore MQTTNET0001
         {
             throw new MqttProtocolViolationException("Topic should not be empty.");
         }
@@ -41,7 +43,9 @@ public static class MqttTopicValidator
 
     public static void ThrowIfInvalidSubscribe(string topic)
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(topic))
+        #pragma warning restore MQTTNET0001
         {
             throw new MqttProtocolViolationException("Topic should not be empty.");
         }

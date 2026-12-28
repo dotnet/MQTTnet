@@ -178,6 +178,14 @@ public sealed class MqttTopicFilterComparer_Tests
         CompareAndAssert("/finance", "+/finance", MqttTopicFilterCompareResult.IsMatch);
     }
 
+    [TestMethod]
+    public void Whitespace_Topic()
+    {
+        CompareAndAssert(" ", " ", MqttTopicFilterCompareResult.IsMatch);
+        CompareAndAssert(" ", "+", MqttTopicFilterCompareResult.IsMatch);
+        CompareAndAssert(" ", "a", MqttTopicFilterCompareResult.NoMatch);
+    }
+
     static void CompareAndAssert(string topic, string filter, MqttTopicFilterCompareResult expectedResult)
     {
         Assert.AreEqual(expectedResult, MqttTopicFilterComparer.Compare(topic, filter));

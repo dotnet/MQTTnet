@@ -306,7 +306,9 @@ public sealed class MqttV5PropertiesWriter
 
     void Write(MqttPropertyId id, string value)
     {
+        #pragma warning disable MQTTNET0001 // Spaces must be written unchanged.
         if (string.IsNullOrEmpty(value))
+        #pragma warning restore MQTTNET0001
         {
             return;
         }

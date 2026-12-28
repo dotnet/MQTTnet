@@ -32,7 +32,9 @@ public static class MqttConnectPacketFactory
             TryPrivate = clientOptions.TryPrivate
         };
 
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(clientOptions.WillTopic))
+        #pragma warning restore MQTTNET0001
         {
             return connectPacket;
         }

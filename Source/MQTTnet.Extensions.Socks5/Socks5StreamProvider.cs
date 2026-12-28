@@ -23,7 +23,7 @@ public sealed class Socks5StreamProvider : IMqttClientStreamProvider
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
 
-        if (string.IsNullOrEmpty(_options.Host))
+        if (string.IsNullOrWhiteSpace(_options.Host))
         {
             throw new ArgumentException("Socks5ProxyOptions.Host must be set.", nameof(options));
         }
@@ -38,12 +38,12 @@ public sealed class Socks5StreamProvider : IMqttClientStreamProvider
             throw new ArgumentOutOfRangeException(nameof(options), _options.HandshakeTimeout, "Socks5ProxyOptions.HandshakeTimeout must be greater than zero.");
         }
 
-        if (string.IsNullOrEmpty(_options.Username) && _options.Password is { Length: > 0 })
+        if (string.IsNullOrWhiteSpace(_options.Username) && _options.Password is { Length: > 0 })
         {
             throw new ArgumentException("Socks5ProxyOptions.Password cannot be set without Socks5ProxyOptions.Username.", nameof(options));
         }
 
-        if (!string.IsNullOrEmpty(_options.Username) && (_options.Password == null || _options.Password.Length == 0))
+        if (!string.IsNullOrWhiteSpace(_options.Username) && (_options.Password == null || _options.Password.Length == 0))
         {
             throw new ArgumentException("Socks5ProxyOptions.Password must be set when Socks5ProxyOptions.Username is set.", nameof(options));
         }
@@ -131,7 +131,7 @@ public sealed class Socks5StreamProvider : IMqttClientStreamProvider
 
     async Task PerformGreetingAndAuthAsync(NetworkStream stream, CancellationToken cancellationToken)
     {
-        var hasCredentials = !string.IsNullOrEmpty(_options.Username);
+        var hasCredentials = !string.IsNullOrWhiteSpace(_options.Username);
 
         // VER NMETHODS METHOD[1..n]
         // We always offer no-auth; we additionally offer user/pass when credentials are configured.

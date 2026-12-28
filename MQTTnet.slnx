@@ -20,6 +20,7 @@
   <Project Path="Source/MQTTnet.Extensions.Rpc/MQTTnet.Extensions.Rpc.csproj" />
   <Project Path="Source/MQTTnet.Extensions.Socks5/MQTTnet.Extensions.Socks5.csproj" />
   <Project Path="Source/MQTTnet.Extensions.TopicTemplate/MQTTnet.Extensions.TopicTemplate.csproj" />
+  <Project Path="Source/MQTTnet.PowerShell/MQTTnet.PowerShell.csproj" />
   <Project Path="Source/MQTTnet.Server/MQTTnet.Server.csproj" />
   <Project Path="Source/MQTTnet.TestApp/MQTTnet.TestApp.csproj" />
   <Project Path="Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj" />

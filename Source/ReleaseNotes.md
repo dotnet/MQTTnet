@@ -1,5 +1,6 @@
 * Core: Fixed `+` wildcard not matching an empty topic level (#2282)
 * Core: Duplicate MQTT 5 PUBLISH properties which are only allowed once are now rejected as protocol violation (#2261, thanks to @YAJeff)
+* Core: Proxy hosts, proxy user names and TLS target hosts which only contain spaces are now treated as not set (#2326)
 * Client: Fixed default TLS certificate validation, which ignored options like `AllowUntrustedCertificates` and `IgnoreCertificateRevocationErrors` when no custom handler was set. `IgnoreCertificateChainErrors` alone no longer accepts a certificate with chain errors, `AllowUntrustedCertificates` is required as well (BREAKING CHANGE!) (#2254, thanks to @suhashollakc)
 * Client: `MqttClientTcpOptions.BufferSize` now defaults to the OS socket buffer sizes instead of a fixed 8 KB, which throttled large payload throughput (#2278, thanks to @Romain-OD)
 * Client: Fixed keep alive not detecting a dead connection while the client is continuously publishing (#2259, thanks to @suhashollakc)

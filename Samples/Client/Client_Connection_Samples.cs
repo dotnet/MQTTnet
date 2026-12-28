@@ -258,6 +258,66 @@ m/XriWr/Cq4h/JfB7NTsezVslgkBaoU=
         Console.WriteLine("Connected to test.moquitto.org:8883 with CaFile mosquitto.org.crt: " + connAck.ResultCode);
     }
 
+    public static async Task Connect_Using_TLS_With_Client_Certificate()
+    {
+        /*
+         * This sample connects to a broker which requires a client certificate (mutual TLS).
+         *
+         * test.mosquitto.org requires a client certificate on port 8884. A certificate for testing can be requested
+         * at https://test.mosquitto.org/ssl/. Store the certificate as "client.crt" and its private key as "client.key".
+         */
+
+        var mqttFactory = new MqttClientFactory();
+
+        // Load the certificate together with its private key. A PFX file already contains both.
+        using var pemCertificate = X509Certificate2.CreateFromPemFile("client.crt", "client.key");
+
+        // On Windows, SChannel cannot use the private key of a certificate loaded from PEM files.
+        // Exporting and importing it as PFX once fixes that. Linux and macOS do not need this step.
+#pragma warning disable SYSLIB0057
+        using var clientCertificate = new X509Certificate2(pemCertificate.Export(X509ContentType.Pfx));
+#pragma warning restore SYSLIB0057
+
+        var caChain = new X509Certificate2Collection();
+        caChain.ImportFromPem(mosquitto_org); // from https://test.mosquitto.org/ssl/mosquitto.org.crt
+
+        using var mqttClient = mqttFactory.CreateMqttClient();
+        var mqttClientOptions = new MqttClientOptionsBuilder().WithTcpServer("test.mosquitto.org", 8884)
+            .WithTlsOptions(o => o.WithClientCertificates([clientCertificate]).WithTrustChain(caChain))
+            .Build();
+
+        using var timeout = new CancellationTokenSource(5000);
+        await mqttClient.ConnectAsync(mqttClientOptions, timeout.Token);
+
+        Console.WriteLine("The MQTT client is connected.");
+    }
+
+    public static async Task Connect_Using_TLS_With_Client_Certificate_Provider()
+    {
+        /*
+         * This sample uses a certificate provider instead of a fixed client certificate.
+         * The client asks the provider for the certificates on every connect. A renewed certificate is used
+         * with the next (re)connect without building new options.
+         *
+         * See sample _Connect_Using_TLS_With_Client_Certificate_ for the certificate files.
+         */
+
+        var mqttFactory = new MqttClientFactory();
+
+        var caChain = new X509Certificate2Collection();
+        caChain.ImportFromPem(mosquitto_org); // from https://test.mosquitto.org/ssl/mosquitto.org.crt
+
+        using var mqttClient = mqttFactory.CreateMqttClient();
+        var mqttClientOptions = new MqttClientOptionsBuilder().WithTcpServer("test.mosquitto.org", 8884)
+            .WithTlsOptions(o => o.WithClientCertificatesProvider(new PemFileCertificatesProvider("client.crt", "client.key")).WithTrustChain(caChain))
+            .Build();
+
+        using var timeout = new CancellationTokenSource(5000);
+        await mqttClient.ConnectAsync(mqttClientOptions, timeout.Token);
+
+        Console.WriteLine("The MQTT client is connected.");
+    }
+
     public static async Task Connect_Using_WebSockets()
     {
         /*
@@ -487,6 +547,19 @@ m/XriWr/Cq4h/JfB7NTsezVslgkBaoU=
         catch (OperationCanceledException)
         {
             Console.WriteLine("Timeout while connecting.");
+        }
+    }
+
+    sealed class PemFileCertificatesProvider(string certificateFile, string keyFile) : IMqttClientCertificatesProvider
+    {
+        public X509CertificateCollection GetCertificates()
+        {
+            // Load the files on every call so that a renewed certificate is picked up.
+            using var pemCertificate = X509Certificate2.CreateFromPemFile(certificateFile, keyFile);
+
+#pragma warning disable SYSLIB0057
+            return [new X509Certificate2(pemCertificate.Export(X509ContentType.Pfx))];
+#pragma warning restore SYSLIB0057
         }
     }
 

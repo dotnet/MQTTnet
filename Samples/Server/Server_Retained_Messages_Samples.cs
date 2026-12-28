@@ -87,6 +87,9 @@ public static class Server_Retained_Messages_Samples
         Console.ReadLine();
     }
 
+    // MqttUserProperty cannot be deserialized with the JSON serializer. That's why a custom model is used.
+    sealed record UserPropertyModel(string Name, byte[] Value);
+
     sealed class MqttRetainedMessageModel
     {
         public string? ContentType { get; set; }
@@ -96,7 +99,7 @@ public static class Server_Retained_Messages_Samples
         public MqttQualityOfServiceLevel QualityOfServiceLevel { get; set; }
         public string? ResponseTopic { get; set; }
         public string? Topic { get; set; }
-        public List<MqttUserProperty>? UserProperties { get; set; }
+        public List<UserPropertyModel>? UserProperties { get; set; }
 
         public static MqttRetainedMessageModel Create(MqttApplicationMessage message)
         {
@@ -109,7 +112,7 @@ public static class Server_Retained_Messages_Samples
                 // Create a copy of the buffer from the payload segment because
                 // it cannot be serialized and deserialized with the JSON serializer.
                 Payload = message.Payload.ToArray(),
-                UserProperties = message.UserProperties,
+                UserProperties = message.UserProperties?.Select(p => new UserPropertyModel(p.Name, p.ValueBuffer.ToArray())).ToList(),
                 ResponseTopic = message.ResponseTopic,
                 CorrelationData = message.CorrelationData,
                 ContentType = message.ContentType,
@@ -131,7 +134,7 @@ public static class Server_Retained_Messages_Samples
                 ResponseTopic = ResponseTopic,
                 CorrelationData = CorrelationData,
                 ContentType = ContentType,
-                UserProperties = UserProperties,
+                UserProperties = UserProperties?.Select(p => new MqttUserProperty(p.Name, p.Value)).ToList(),
                 QualityOfServiceLevel = QualityOfServiceLevel,
                 Dup = false,
                 Retain = true

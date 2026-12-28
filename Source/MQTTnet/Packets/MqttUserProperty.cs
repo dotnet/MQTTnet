@@ -64,7 +64,7 @@ public sealed class MqttUserProperty
     {
         var hashCode = new HashCode();
 
-        if (!string.IsNullOrEmpty(Name))
+        if (!string.IsNullOrWhiteSpace(Name))
         {
             hashCode.Add(Name, StringComparer.Ordinal);
         }

@@ -162,7 +162,7 @@ public sealed class MqttClientOptionsBuilder
                 throw new ArgumentException("Unexpected scheme in uri.");
         }
 
-        if (!string.IsNullOrEmpty(uri.UserInfo))
+        if (!string.IsNullOrWhiteSpace(uri.UserInfo))
         {
             var userInfo = uri.UserInfo.Split(':');
             var username = userInfo[0];
@@ -483,7 +483,9 @@ public sealed class MqttClientOptionsBuilder
 
     public MqttClientOptionsBuilder WithWillPayload(string willPayload)
     {
+        #pragma warning disable MQTTNET0001 // Spaces are a valid payload.
         if (string.IsNullOrEmpty(willPayload))
+        #pragma warning restore MQTTNET0001
         {
             return WithWillPayload((byte[])null);
         }

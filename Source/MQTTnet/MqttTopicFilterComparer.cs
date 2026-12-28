@@ -13,12 +13,16 @@ public static class MqttTopicFilterComparer
 
     public static unsafe MqttTopicFilterCompareResult Compare(string topic, string filter)
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(topic))
+        #pragma warning restore MQTTNET0001
         {
             return MqttTopicFilterCompareResult.TopicInvalid;
         }
 
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(filter))
+        #pragma warning restore MQTTNET0001
         {
             return MqttTopicFilterCompareResult.FilterInvalid;
         }

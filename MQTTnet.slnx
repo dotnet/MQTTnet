@@ -14,6 +14,7 @@
     <File Path="Source/ReleaseNotes.md" />
   </Folder>
   <Project Path="Samples/MQTTnet.Samples.csproj" />
+  <Project Path="Source/MQTTnet.Analyzers/MQTTnet.Analyzers.csproj" />
   <Project Path="Source/MQTTnet.AspnetCore/MQTTnet.AspNetCore.csproj" />
   <Project Path="Source/MQTTnet.AspTestApp/MQTTnet.AspTestApp.csproj" />
   <Project Path="Source/MQTTnet.Benchmarks/MQTTnet.Benchmarks.csproj" />
@@ -22,6 +23,7 @@
   <Project Path="Source/MQTTnet.Extensions.TopicTemplate/MQTTnet.Extensions.TopicTemplate.csproj" />
   <Project Path="Source/MQTTnet.Server/MQTTnet.Server.csproj" />
   <Project Path="Source/MQTTnet.TestApp/MQTTnet.TestApp.csproj" />
+  <Project Path="Source/MQTTnet.Tests.Analyzers/MQTTnet.Tests.Analyzers.csproj" />
   <Project Path="Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj" />
   <Project Path="Source/MQTTnet.Tests/MQTTnet.Tests.csproj" />
   <Project Path="Source/MQTTnet/MQTTnet.csproj" />

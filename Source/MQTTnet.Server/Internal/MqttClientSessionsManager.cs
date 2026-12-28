@@ -132,7 +132,9 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         if (_eventContainer.InterceptingPublishEvent.HasHandlers)
         {
             var interceptingPublishEventArgs = new InterceptingPublishEventArgs(applicationMessage, senderId, senderUserName, senderSessionItems, cancellationToken);
+            #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
             if (string.IsNullOrEmpty(interceptingPublishEventArgs.ApplicationMessage.Topic))
+            #pragma warning restore MQTTNET0001
             {
                 // This can happen if a topic alias us used but the topic is
                 // unknown to the server.
@@ -757,12 +759,16 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         await _eventContainer.ValidatingConnectionEvent.InvokeAsync(eventArgs).ConfigureAwait(false);
 
         // Check the client ID and set a random one if supported.
+        #pragma warning disable MQTTNET0001 // Only a zero-length client ID is special [MQTT-3.1.3-7].
         if (string.IsNullOrEmpty(connectPacket.ClientId) && channelAdapter.PacketFormatterAdapter.ProtocolVersion == MqttProtocolVersion.V500)
+        #pragma warning restore MQTTNET0001
         {
             connectPacket.ClientId = eventArgs.AssignedClientIdentifier;
         }
 
+        #pragma warning disable MQTTNET0001 // Only a zero-length client ID is special [MQTT-3.1.3-7].
         if (string.IsNullOrEmpty(connectPacket.ClientId))
+        #pragma warning restore MQTTNET0001
         {
             eventArgs.ReasonCode = MqttConnectReasonCode.ClientIdentifierNotValid;
         }

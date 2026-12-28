@@ -179,7 +179,7 @@ public sealed class MqttTcpChannel : IMqttChannel
     async Task<SslStream> WrapWithTlsAsync(Stream baseStream, CancellationToken cancellationToken)
     {
         var targetHost = _tcpOptions.TlsOptions.TargetHost;
-        if (string.IsNullOrEmpty(targetHost))
+        if (string.IsNullOrWhiteSpace(targetHost))
         {
             if (_tcpOptions.RemoteEndpoint is DnsEndPoint dns)
             {

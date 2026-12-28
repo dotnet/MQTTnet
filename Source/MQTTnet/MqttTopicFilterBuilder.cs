@@ -80,7 +80,9 @@ public sealed class MqttTopicFilterBuilder
 
     public MqttTopicFilter Build()
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(_topic))
+        #pragma warning restore MQTTNET0001
         {
             throw new MqttProtocolViolationException("Topic is not set.");
         }

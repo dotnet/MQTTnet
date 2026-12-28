@@ -159,7 +159,9 @@ public sealed class MqttBufferWriter
 
     public void WriteString(string value)
     {
+        #pragma warning disable MQTTNET0001 // Spaces must be written unchanged.
         if (string.IsNullOrEmpty(value))
+        #pragma warning restore MQTTNET0001
         {
             EnsureAdditionalCapacity(2);
 

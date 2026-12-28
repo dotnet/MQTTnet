@@ -134,7 +134,7 @@ public sealed class MqttWebSocketChannel : IMqttChannel
 
     WebProxy CreateProxy()
     {
-        if (string.IsNullOrEmpty(_options.ProxyOptions?.Address))
+        if (string.IsNullOrWhiteSpace(_options.ProxyOptions?.Address))
         {
             return null;
         }
@@ -142,7 +142,9 @@ public sealed class MqttWebSocketChannel : IMqttChannel
         var proxyUri = new Uri(_options.ProxyOptions.Address);
         WebProxy webProxy;
 
-        if (!string.IsNullOrEmpty(_options.ProxyOptions.Username) && !string.IsNullOrEmpty(_options.ProxyOptions.Password))
+        #pragma warning disable MQTTNET0001 // Spaces are a valid password.
+        if (!string.IsNullOrWhiteSpace(_options.ProxyOptions.Username) && !string.IsNullOrEmpty(_options.ProxyOptions.Password))
+        #pragma warning restore MQTTNET0001
         {
             var credentials = new NetworkCredential(_options.ProxyOptions.Username, _options.ProxyOptions.Password, _options.ProxyOptions.Domain);
             webProxy = new WebProxy(proxyUri, _options.ProxyOptions.BypassOnLocal, _options.ProxyOptions.BypassList, credentials);

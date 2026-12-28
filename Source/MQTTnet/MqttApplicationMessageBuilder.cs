@@ -30,7 +30,9 @@ public sealed class MqttApplicationMessageBuilder
 
     public MqttApplicationMessage Build()
     {
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (_topicAlias == 0 && string.IsNullOrEmpty(_topic))
+        #pragma warning restore MQTTNET0001
         {
             throw new MqttProtocolViolationException("Topic or TopicAlias is not set.");
         }
@@ -148,7 +150,9 @@ public sealed class MqttApplicationMessageBuilder
 
     public MqttApplicationMessageBuilder WithPayload(string payload)
     {
+        #pragma warning disable MQTTNET0001 // Spaces are a valid payload.
         if (string.IsNullOrEmpty(payload))
+        #pragma warning restore MQTTNET0001
         {
             return WithPayload(default(byte[]));
         }

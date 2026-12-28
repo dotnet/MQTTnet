@@ -253,7 +253,9 @@ public class MqttServer : Disposable
 
         ThrowIfNotStarted();
 
+        #pragma warning disable MQTTNET0001 // A topic may consist of spaces only, just not be empty [MQTT-4.7.3-1].
         if (string.IsNullOrEmpty(injectedApplicationMessage.ApplicationMessage.Topic))
+        #pragma warning restore MQTTNET0001
         {
             throw new NotSupportedException("Injected application messages must contain a topic (topic alias is not supported)");
         }

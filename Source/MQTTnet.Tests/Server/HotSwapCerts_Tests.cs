@@ -296,11 +296,9 @@ public sealed class HotSwapCerts_Tests
 
             var mqttServerOptions = new MqttServerOptionsBuilder().WithEncryptionCertificate(_hotSwapServer)
                 .WithEncryptedEndpointPort(_encryptedPort)
-                .WithRemoteCertificateValidationCallback(_hotSwapServer.RemoteCertificateValidationCallback)
+                .WithClientCertificate(_hotSwapServer.RemoteCertificateValidationCallback)
                 .WithEncryptedEndpoint()
                 .Build();
-
-            mqttServerOptions.TlsEndpointOptions.ClientCertificateRequired = true;
 
             _server = mqttServerFactory.CreateMqttServer(mqttServerOptions);
             return _server.StartAsync();

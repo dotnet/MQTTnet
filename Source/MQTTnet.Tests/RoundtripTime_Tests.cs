@@ -34,7 +34,7 @@ public class RoundtripTime_Tests
 
         await receiverClient.SubscribeAsync("#");
 
-        var times = new List<TimeSpan>();
+        var times = new List<TimeSpan>(100);
         var stopwatch = Stopwatch.StartNew();
 
         await Task.Delay(1000);

@@ -399,7 +399,7 @@ public sealed class SubscriptionTopicHashTests : IDisposable
         // no match lookup
         {
             {
-                var topicsToFind = new List<string>();
+                var topicsToFind = new List<string>(topics.Count);
                 foreach (var t in topics)
                 {
                     topicsToFind.Add(t + "x");
@@ -411,7 +411,7 @@ public sealed class SubscriptionTopicHashTests : IDisposable
             }
 
             {
-                var topicsToFind = new List<string>();
+                var topicsToFind = new List<string>(topics.Count);
                 foreach (var t in topics)
                 {
                     // replace last letter with x

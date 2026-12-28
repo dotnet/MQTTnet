@@ -82,7 +82,7 @@ public sealed class MessageThroughputTest : IDisposable
 
         var stopWatch = new Stopwatch();
         stopWatch.Start();
-        _mqttPublisherClientsByPublisherName = [];
+        _mqttPublisherClientsByPublisherName = new Dictionary<string, IMqttClient>(_topicsByPublisher.Count);
         foreach (var pt in _topicsByPublisher)
         {
             var publisherName = pt.Key;
@@ -99,7 +99,7 @@ public sealed class MessageThroughputTest : IDisposable
         Console.Write($"{NumPublishers} publisher(s) connected in {stopWatch.ElapsedMilliseconds / 1000.0:0.000} seconds, ");
         Console.WriteLine($"connections per second: {NumPublishers / (stopWatch.ElapsedMilliseconds / 1000.0):0.000}");
 
-        _mqttSubscriberClients = new List<IMqttClient>();
+        _mqttSubscriberClients = new List<IMqttClient>(NumSubscribers);
         for (var i = 0; i < NumSubscribers; ++i)
         {
             var mqttClient = mqttClientFactory.CreateMqttClient();

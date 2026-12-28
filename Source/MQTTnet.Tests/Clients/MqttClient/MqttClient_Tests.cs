@@ -217,7 +217,7 @@ public sealed class MqttClient_Tests : BaseTestClass
         using var testEnvironment = new TestEnvironment(TestContext);
         await testEnvironment.StartServer();
 
-        var clients = new List<IMqttClient>();
+        var clients = new List<IMqttClient>(100);
         for (var i = 0; i < 100; i++)
         {
             clients.Add(await testEnvironment.ConnectClient(new MqttClientOptionsBuilder().WithClientId("a")));
@@ -376,7 +376,7 @@ public sealed class MqttClient_Tests : BaseTestClass
         var client1 = await testEnvironment.ConnectClient();
         await client1.SubscribeAsync("x");
 
-        var receivedValues = new List<int>();
+        var receivedValues = new List<int>(MessagesCount);
 
         async Task Handler1(MqttApplicationMessageReceivedEventArgs eventArgs)
         {
@@ -419,7 +419,7 @@ public sealed class MqttClient_Tests : BaseTestClass
         var client1 = await testEnvironment.ConnectClient();
         await client1.SubscribeAsync("x", MqttQualityOfServiceLevel.ExactlyOnce);
 
-        var receivedValues = new List<int>();
+        var receivedValues = new List<int>(MessagesCount);
 
         client1.ApplicationMessageReceivedAsync += Handler1;
 

@@ -22,7 +22,7 @@ public sealed class MqttClientUnsubscribeResultFactory
             throw new MqttProtocolViolationException("The return codes are not matching the topic filters [MQTT-3.9.3-1].");
         }
 
-        var items = new List<MqttClientUnsubscribeResultItem>();
+        var items = new List<MqttClientUnsubscribeResultItem>(unsubscribePacket.TopicFilters.Count);
         for (var i = 0; i < unsubscribePacket.TopicFilters.Count; i++)
         {
             items.Add(CreateUnsubscribeResultItem(i, unsubscribePacket, unsubAckPacket));

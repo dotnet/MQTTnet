@@ -35,7 +35,9 @@ public static class Server_Retained_Messages_Samples
         {
             try
             {
-                var models = await JsonSerializer.DeserializeAsync<List<MqttRetainedMessageModel>>(File.OpenRead(storePath)) ?? new List<MqttRetainedMessageModel>();
+                // Close the file after loading. Otherwise the server cannot overwrite it when a retained message changes.
+                await using var stream = File.OpenRead(storePath);
+                var models = await JsonSerializer.DeserializeAsync<List<MqttRetainedMessageModel>>(stream) ?? new List<MqttRetainedMessageModel>();
                 var retainedMessages = models.Select(m => m.ToApplicationMessage()).ToList();
 
                 eventArgs.LoadedRetainedMessages = retainedMessages;

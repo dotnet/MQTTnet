@@ -194,6 +194,29 @@ public sealed class MqttBufferWriter
         }
     }
 
+    public void WriteString(ReadOnlyMemory<byte> value)
+    {
+        var span = value.Span;
+        var length = span.Length;
+
+        if (length > EncodedStringMaxLength)
+        {
+            throw new MqttProtocolViolationException($"The maximum string length is 65535. The current string has a length of {length}.");
+        }
+
+        EnsureAdditionalCapacity(length + 2);
+
+        _buffer[_position] = (byte)(length >> 8);
+        _buffer[_position + 1] = (byte)length;
+
+        if (length > 0)
+        {
+            span.CopyTo(_buffer.AsSpan(_position + 2));
+        }
+
+        IncreasePosition(length + 2);
+    }
+
     public void WriteTwoByteInteger(ushort value)
     {
         EnsureAdditionalCapacity(2);

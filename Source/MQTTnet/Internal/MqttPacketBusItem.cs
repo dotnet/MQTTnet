@@ -2,8 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
-using System;
-using System.Threading.Tasks;
 using MQTTnet.Packets;
 
 namespace MQTTnet.Internal;
@@ -35,6 +33,10 @@ public sealed class MqttPacketBusItem
     public void Fail(Exception exception)
     {
         _promise.TrySetException(exception);
+
+        // Queued packets do not always have a waiter (for example, normal server dispatch).
+        // Observe the failure here while preserving it for callers of WaitAsync.
+        _ = _promise.Task.Exception;
     }
 
     public Task<MqttPacket> WaitAsync()

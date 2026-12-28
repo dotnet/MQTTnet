@@ -2,10 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
-using System;
-using System.Collections.Generic;
-using System.Threading;
-using System.Threading.Tasks;
 using MQTTnet.Adapter;
 using MQTTnet.Diagnostics.Logger;
 using MQTTnet.Diagnostics.PacketInspection;
@@ -41,6 +37,7 @@ public sealed class MqttClient : Disposable, IMqttClient
     List<MqttUserProperty> _disconnectUserProperties;
 
     Task _keepAlivePacketsSenderTask;
+    DateTime _lastPacketReceivedTimestamp;
     DateTime _lastPacketSentTimestamp;
 
     CancellationTokenSource _mqttClientAlive;
@@ -145,7 +142,7 @@ public sealed class MqttClient : Disposable, IMqttClient
                 return connectResult;
             }
 
-            _lastPacketSentTimestamp = DateTime.UtcNow;
+            _lastPacketReceivedTimestamp = _lastPacketSentTimestamp = DateTime.UtcNow;
 
             var keepAliveInterval = Options.KeepAlivePeriod;
             if (connectResult.ServerKeepAlive > 0)
@@ -790,6 +787,11 @@ public sealed class MqttClient : Disposable, IMqttClient
             packet = await packetTask.ConfigureAwait(false);
         }
 
+        if (packet != null)
+        {
+            _lastPacketReceivedTimestamp = DateTime.UtcNow;
+        }
+
         return packet;
     }
 
@@ -958,6 +960,21 @@ public sealed class MqttClient : Disposable, IMqttClient
                 case MqttPublishPacket publishPacket:
                     EnqueueReceivedPublishPacket(publishPacket);
                     break;
+                case MqttPubAckPacket _:
+                case MqttPubCompPacket _:
+                case MqttSubAckPacket _:
+                case MqttUnsubAckPacket _:
+                    // Acknowledgement packets are dispatched to the awaiter that issued the
+                    // matching request. If no awaiter is registered (for example because the
+                    // request was cancelled or timed out client-side before the broker replied)
+                    // the late acknowledgement is harmless and must NOT terminate the connection.
+                    // See issues #2078 and #2079.
+                    if (!_packetDispatcher.TryDispatch(packet))
+                    {
+                        _logger.Warning("Received {0} for an unknown packet identifier. Probably the matching request was cancelled or timed out.", packet.GetType().Name);
+                    }
+
+                    break;
                 case MqttPubRecPacket pubRecPacket:
                     await ProcessReceivedPubRecPacket(pubRecPacket, cancellationToken).ConfigureAwait(false);
                     break;
@@ -1023,9 +1040,13 @@ public sealed class MqttClient : Disposable, IMqttClient
             while (!cancellationToken.IsCancellationRequested)
             {
                 // Values described here: [MQTT-3.1.2-24].
-                var timeWithoutPacketSent = DateTime.UtcNow - _lastPacketSentTimestamp;
+                var currentTimestamp = DateTime.UtcNow;
+                var timeWithoutPacketReceived = currentTimestamp - _lastPacketReceivedTimestamp;
+                var timeWithoutPacketSent = currentTimestamp - _lastPacketSentTimestamp;
 
-                if (timeWithoutPacketSent > keepAlivePeriod)
+                // Outbound traffic satisfies the MQTT keep-alive requirement, but inbound silence still requires
+                // a ping to detect a half-open connection.
+                if (timeWithoutPacketReceived > keepAlivePeriod || timeWithoutPacketSent > keepAlivePeriod)
                 {
                     using var pingTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
@@ -1053,7 +1074,12 @@ public sealed class MqttClient : Disposable, IMqttClient
             switch (exception)
             {
                 case OperationCanceledException:
-                    return;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        return;
+                    }
+
+                    break;
                 case MqttCommunicationException:
                     _logger.Warning(exception, "Communication error while sending/receiving keep alive packets");
                     break;

@@ -3,10 +3,10 @@
 // See the LICENSE file in the project root for more information.
 
 using System;
-using System.Collections.Generic;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using MQTTnet.Channel;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
@@ -253,6 +253,31 @@ public sealed class MqttClientOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    ///     Configures an optional <see cref="IMqttClientStreamProvider"/> on the TCP options.
+    ///     The provider is responsible for opening the transport stream to the broker (e.g. through
+    ///     a SOCKS5 proxy). When the connection should be TLS-secured, configure TLS via
+    ///     <c>WithTlsOptions(...)</c>; TLS will be layered on top of the stream returned by the
+    ///     provider, using the broker host as SNI.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">
+    ///     Thrown when no TCP transport has been configured yet (call <c>WithTcpServer</c> or
+    ///     <c>WithEndPoint</c> before this method).
+    /// </exception>
+    public MqttClientOptionsBuilder WithStreamProvider(IMqttClientStreamProvider provider)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+
+        if (_tcpOptions == null)
+        {
+            throw new InvalidOperationException(
+                "A TCP transport must be configured (via WithTcpServer or WithEndPoint) before assigning a stream provider.");
+        }
+
+        _tcpOptions.StreamProvider = provider;
+        return this;
+    }
+
     public MqttClientOptionsBuilder WithProtocolVersion(MqttProtocolVersion value)
     {
         if (value == MqttProtocolVersion.Unknown)
@@ -359,7 +384,30 @@ public sealed class MqttClientOptionsBuilder
         return this;
     }
 
+    [Obsolete("Please use more performance `WithUserProperty` with ArraySegment<byte> or ReadOnlyMemory<byte> for the value.")]
     public MqttClientOptionsBuilder WithUserProperty(string name, string value)
+    {
+        if (_options.UserProperties == null)
+        {
+            _options.UserProperties = new List<MqttUserProperty>();
+        }
+
+        _options.UserProperties.Add(new MqttUserProperty(name, value));
+        return this;
+    }
+
+    public MqttClientOptionsBuilder WithUserProperty(string name, ReadOnlyMemory<byte> value)
+    {
+        if (_options.UserProperties == null)
+        {
+            _options.UserProperties = new List<MqttUserProperty>();
+        }
+
+        _options.UserProperties.Add(new MqttUserProperty(name, value));
+        return this;
+    }
+
+    public MqttClientOptionsBuilder WithUserProperty(string name, ArraySegment<byte> value)
     {
         if (_options.UserProperties == null)
         {
@@ -464,7 +512,22 @@ public sealed class MqttClientOptionsBuilder
         return this;
     }
 
+    [Obsolete("Please use more performance `WithWillUserProperty` with ArraySegment<byte> or ReadOnlyMemory<byte> for the value.")]
     public MqttClientOptionsBuilder WithWillUserProperty(string name, string value)
+    {
+        _options.WillUserProperties ??= [];
+        _options.WillUserProperties.Add(new MqttUserProperty(name, value));
+        return this;
+    }
+
+    public MqttClientOptionsBuilder WithWillUserProperty(string name, ReadOnlyMemory<byte> value)
+    {
+        _options.WillUserProperties ??= [];
+        _options.WillUserProperties.Add(new MqttUserProperty(name, value));
+        return this;
+    }
+
+    public MqttClientOptionsBuilder WithWillUserProperty(string name, ArraySegment<byte> value)
     {
         _options.WillUserProperties ??= [];
         _options.WillUserProperties.Add(new MqttUserProperty(name, value));

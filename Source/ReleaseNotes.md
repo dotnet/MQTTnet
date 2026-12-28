@@ -1,9 +1,5 @@
-* Core: Used new language features across the entire library
-* Core: Performance improvements
-* Core: Added validations for variable byte integers which do not match the .NET uint perfectly
-* Server: Improved performance of retained messages when no event handler is attached (#2093, thanks to @zhaowgit)
-* Server: The event `InterceptingClientEnqueue` is now also called for retained messages (BREAKING CHANGE!)
-* Server: The local end point is now also exposed in the channel adapter (#2179)
-* Marked all projects as AOT compatible
-* Restored the strong name of the nugets
-* Embedded license file in all nugets (#2197, thanks to @JensNordenbro)
+* Client: Late acknowledgement packets (PUBACK, PUBCOMP, SUBACK, UNSUBACK) for canceled or timed-out requests no longer trigger a protocol violation and tear down the connection (#2078, #2079)
+* Client: Add support for SOCKS5 proxies (#2251, thanks to @koepalex)
+* Client: Fixed keep alive ping send timeout disconnect handling (#2253, thanks to @suhashollakc)
+* Server: Fixed exposing Topic Alias to clients (#2250, thanks to @suhashollakc)
+* Client: `MqttClientTcpOptions.BufferSize` now defaults to the OS socket buffer sizes instead of a fixed 8 KB, which throttled large payload throughput (#2234)

@@ -2,12 +2,8 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
-using System;
 using System.Globalization;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.VisualStudio.TestTools.UnitTesting;
+using System.Text;
 using MQTTnet.Exceptions;
 using MQTTnet.Formatter;
 using MQTTnet.Internal;
@@ -39,6 +35,9 @@ public sealed class Subscribe_Tests : BaseTestClass
     [DataRow("A/B/C/D", "A/+/C/#", true)]
     [DataRow("A/B/C", "A/B/+", true)]
     [DataRow("A/B1/B2/C", "A/+/C", false)]
+    [DataRow("A//C", "A/+/C", true)]
+    [DataRow("/B/C", "+/B/C", true)]
+    [DataRow("A/C", "A/+/C", false)]
     public async Task Subscription_Roundtrip(string topic, string filter, bool shouldWork)
     {
         using var testEnvironment = CreateTestEnvironment();
@@ -103,7 +102,7 @@ public sealed class Subscribe_Tests : BaseTestClass
 
         var client = await testEnvironment.ConnectClient();
 
-        var subscribeOptions = testEnvironment.ClientFactory.CreateSubscribeOptionsBuilder().WithTopicFilter("X").WithUserProperty("A", "1").Build();
+        var subscribeOptions = testEnvironment.ClientFactory.CreateSubscribeOptionsBuilder().WithTopicFilter("X").WithUserProperty("A", Encoding.UTF8.GetBytes("1")).Build();
         await client.SubscribeAsync(subscribeOptions);
 
         CollectionAssert.AreEqual(subscribeOptions.UserProperties.ToList(), eventArgs.UserProperties);

@@ -4,6 +4,7 @@
 
 using System.Net;
 using System.Net.Sockets;
+using MQTTnet.Channel;
 
 namespace MQTTnet;
 
@@ -11,7 +12,13 @@ public sealed class MqttClientTcpOptions : IMqttClientChannelOptions
 {
     public AddressFamily AddressFamily { get; set; } = AddressFamily.Unspecified;
 
-    public int BufferSize { get; set; } = 8192;
+    /// <summary>
+    ///     Gets or sets the socket send and receive buffer size in bytes.
+    ///     Values less than or equal to 0 keep the OS defaults (including TCP window auto-tuning).
+    ///     A small fixed value limits throughput for large payloads.
+    ///     Default: 0
+    /// </summary>
+    public int BufferSize { get; set; }
 
     /// <summary>
     ///     Gets or sets whether the underlying socket should run in dual mode.
@@ -43,6 +50,15 @@ public sealed class MqttClientTcpOptions : IMqttClientChannelOptions
     public ProtocolType ProtocolType { get; set; } = ProtocolType.Tcp;
 
     public EndPoint RemoteEndpoint { get; set; }
+
+    /// <summary>
+    ///     Gets or sets an optional <see cref="IMqttClientStreamProvider"/> used to obtain the
+    ///     transport stream to the broker. When set, the channel will delegate the TCP-level
+    ///     connect (including any proxy negotiation) to the provider and then optionally wrap the
+    ///     returned stream with TLS, using the broker host as SNI. When <c>null</c>, the channel
+    ///     opens a plain TCP socket directly to <see cref="RemoteEndpoint"/>.
+    /// </summary>
+    public IMqttClientStreamProvider StreamProvider { get; set; }
 
     public MqttClientTlsOptions TlsOptions { get; set; } = new();
 

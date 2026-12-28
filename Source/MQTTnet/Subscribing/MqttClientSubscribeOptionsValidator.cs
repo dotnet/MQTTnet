@@ -15,7 +15,14 @@ public static class MqttClientSubscribeOptionsValidator
 
         if (protocolVersion == MqttProtocolVersion.V500)
         {
-            // Everything is supported.
+            // MQTT 5.0 [MQTT-3.8.3-4]: It is a Protocol Error to set the No Local bit to 1 on a Shared Subscription.
+            // Brokers close the connection in that case, so fail early with a clear message.
+            var sharedTopicFilter = options.TopicFilters?.FirstOrDefault(t => t.NoLocal && t.Topic?.StartsWith("$share/", StringComparison.Ordinal) == true);
+            if (sharedTopicFilter != null)
+            {
+                throw new ArgumentException($"NoLocal must not be set for the shared subscription '{sharedTopicFilter.Topic}' [MQTT-3.8.3-4].");
+            }
+
             return;
         }
 

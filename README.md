@@ -26,6 +26,9 @@ It is compatible with mostly any supported .NET Framework version and CPU archit
 * Lightweight (only the low level implementation of MQTT, no overhead)
 * Performance optimized (processing ~150.000 messages / second)*
 * Uniform API across all supported versions of the MQTT protocol
+* QoS 0, 1 and 2 for client and server. With QoS 1 and 2, `PublishAsync` returns once the broker has acknowledged the
+  message. Storing messages and sending them again after a failure is up to the application, see the
+  [publish samples](https://github.com/dotnet/MQTTnet/blob/master/Samples/Client/Client_Publish_Samples.cs).
 * Access to internal trace messages
 * Unit tested (~636 tests)
 * No external dependencies

@@ -3,6 +3,8 @@
 // See the LICENSE file in the project root for more information.
 
 using System.Buffers;
+using System.Collections;
+using System.Reflection;
 using System.Text;
 using MQTTnet.Formatter;
 using MQTTnet.Internal;
@@ -889,6 +891,33 @@ public class General_Tests : BaseTestClass
 
         // The client should be able to connect again.
         await testEnvironment.ConnectClient();
+    }
+
+    [TestMethod]
+    public async Task Restart_Does_Not_Leak_Subscriber_Sessions()
+    {
+        using var testEnvironment = CreateTestEnvironment();
+        testEnvironment.IgnoreClientLogErrors = true;
+
+        var server = await testEnvironment.StartServer();
+
+        for (var i = 0; i < 20; i++)
+        {
+            for (var j = 0; j < 2; j++)
+            {
+                var client = await testEnvironment.ConnectClient();
+                await client.SubscribeAsync("test/#");
+            }
+
+            await server.StopAsync();
+            await server.StartAsync();
+        }
+
+        await LongTestDelay();
+
+        var manager = typeof(MqttServer).GetField("_clientSessionsManager", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(server)!;
+        var subscriberSessions = (IEnumerable)manager.GetType().GetField("_subscriberSessions", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(manager)!;
+        Assert.IsEmpty(subscriberSessions.Cast<object>());
     }
 
     [TestMethod]

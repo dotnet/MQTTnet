@@ -16,7 +16,6 @@ jobs:
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
             10.0.x
             11.0.x
 
@@ -52,14 +51,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        framework: [net8.0, net10.0, net11.0]
+        framework: [net10.0, net11.0]
 
     steps:
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: |
-            8.0.x
             10.0.x
             11.0.x
 

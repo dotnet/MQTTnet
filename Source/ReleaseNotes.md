@@ -1,4 +1,5 @@
 * General: Add support for .NET 11 (#2320)
+* General: **Breaking change:** Remove support for .NET 8, which is out of support since November 10, 2026 (#2321)
 * Client: Late acknowledgement packets (PUBACK, PUBCOMP, SUBACK, UNSUBACK) for canceled or timed-out requests no longer trigger a protocol violation and tear down the connection (#2078, #2079)
 * Client: Add support for SOCKS5 proxies (#2251, thanks to @koepalex)
 * Client: Fixed keep alive ping send timeout disconnect handling (#2253, thanks to @suhashollakc)

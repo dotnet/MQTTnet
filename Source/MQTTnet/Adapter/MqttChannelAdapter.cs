@@ -208,7 +208,18 @@ public sealed class MqttChannelAdapter : Disposable, IMqttChannelAdapter
         // This lock makes sure that multiple threads can send packets at the same time.
         // This is required when a disconnect is sent from another thread while the
         // worker thread is still sending publish packets etc.
-        using (await _syncRoot.EnterAsync(cancellationToken).ConfigureAwait(false))
+        IDisposable lockScope;
+        try
+        {
+            lockScope = await _syncRoot.EnterAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (ObjectDisposedException exception)
+        {
+            // The adapter was disposed (e.g. because the connection was closed) while this packet was waiting for the lock.
+            throw new MqttCommunicationException("The connection was closed while the packet was waiting to be sent.", exception);
+        }
+
+        using (lockScope)
         {
             // Check for cancellation here again because "WaitAsync" might take some time.
             cancellationToken.ThrowIfCancellationRequested();

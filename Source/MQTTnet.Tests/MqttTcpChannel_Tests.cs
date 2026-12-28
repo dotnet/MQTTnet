@@ -31,6 +31,25 @@ public class MqttTcpChannel_Tests
     }
 
     [TestMethod]
+    public async Task Connect_Without_Linger_State()
+    {
+        using var serverSocket = new CrossPlatformSocket(AddressFamily.InterNetwork, ProtocolType.Tcp);
+        serverSocket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        serverSocket.Listen(1);
+
+        var serverPort = ((IPEndPoint)serverSocket.LocalEndPoint).Port;
+        var options = new MqttClientOptionsBuilder().WithTcpServer("127.0.0.1", serverPort).Build();
+        ((MqttClientTcpOptions)options.ChannelOptions).LingerState = null;
+
+        using var tcpChannel = new MqttTcpChannel(options);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+
+        await tcpChannel.ConnectAsync(timeout.Token);
+
+        Assert.IsNotNull(tcpChannel.RemoteEndPoint);
+    }
+
+    [TestMethod]
     public async Task Dispose_Channel_While_Used()
     {
         using var ct = new CancellationTokenSource();

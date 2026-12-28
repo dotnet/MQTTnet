@@ -8,8 +8,10 @@ namespace MQTTnet.PowerShell.Cmdlets;
 
 [Cmdlet(VerbsCommunications.Receive, "MqttMessage")]
 [OutputType(typeof(PsMqttMessage))]
-public class ReceiveMqttMessageCmdlet : PSCmdlet
+public sealed class ReceiveMqttMessageCmdlet : PSCmdlet, IDisposable
 {
+    readonly CancellationTokenSource _stopping = new();
+
     [Parameter(Mandatory = true, ValueFromPipeline = true)]
     public required PsMqttSession Session { get; set; }
 
@@ -17,58 +19,37 @@ public class ReceiveMqttMessageCmdlet : PSCmdlet
     [ValidateRange(0, int.MaxValue)]
     public int TimeoutSeconds { get; set; } = 0;
 
+    public void Dispose()
+    {
+        _stopping.Dispose();
+    }
+
     protected override void ProcessRecord()
     {
-        var tcs = new TaskCompletionSource<PsMqttMessage>();
-        EventHandler<PsMqttMessage>? handler = null;
-        CancellationTokenSource? cts = null;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(_stopping.Token);
+        if (TimeoutSeconds > 0)
+        {
+            cancellation.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
+        }
+
+        WriteVerbose("Waiting for next MQTT message...");
 
         try
         {
-            handler = (s, e) =>
-            {
-                if (!tcs.Task.IsCompleted)
-                {
-                    tcs.TrySetResult(e);
-                }
-            };
-
-            Session.MessageReceived += handler;
-
-            // Optionaler Timeout
-            if (TimeoutSeconds > 0)
-            {
-                cts = new CancellationTokenSource();
-                cts.CancelAfter(TimeSpan.FromSeconds(TimeoutSeconds));
-                cts.Token.Register(() =>
-                {
-                    if (!tcs.Task.IsCompleted)
-                    {
-                        tcs.TrySetCanceled();
-                    }
-                });
-            }
-
-            WriteVerbose("Waiting for next MQTT message...");
-
-            try
-            {
-                var message = tcs.Task.GetAwaiter().GetResult();
-                WriteObject(message);
-            }
-            catch (TaskCanceledException)
-            {
-                WriteWarning($"Timeout after {TimeoutSeconds} seconds — no message received.");
-            }
+            WriteObject(Session.ReceiveAsync(cancellation.Token).AsTask().GetAwaiter().GetResult());
         }
-        finally
+        catch (OperationCanceledException)
         {
-            if (handler != null)
+            // Without a timeout, the user pressed Ctrl+C.
+            if (!_stopping.IsCancellationRequested)
             {
-                Session.MessageReceived -= handler;
+                WriteWarning($"Timeout after {TimeoutSeconds} seconds, no message received.");
             }
-
-            cts?.Dispose();
         }
+    }
+
+    protected override void StopProcessing()
+    {
+        _stopping.Cancel();
     }
 }

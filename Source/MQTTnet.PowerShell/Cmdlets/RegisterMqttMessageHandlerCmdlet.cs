@@ -1,26 +1,31 @@
 using System.Management.Automation;
-using System.Management.Automation.Runspaces;
 
 namespace MQTTnet.PowerShell.Cmdlets;
 
 [Cmdlet(VerbsLifecycle.Register, "MqttMessageHandler")]
+[OutputType(typeof(PSEventJob))]
 public class RegisterMqttMessageHandlerCmdlet : PSCmdlet
 {
+    [Parameter(Mandatory = true)]
+    public required ScriptBlock Action { get; set; }
+
     [Parameter(Mandatory = true, ValueFromPipeline = true)]
     public required PsMqttSession Session { get; set; }
 
-    [Parameter(Mandatory = true)]
-    public ScriptBlock? Action { get; set; }
-
     protected override void ProcessRecord()
     {
-        EventHandler<PsMqttMessage> handler = (s, e) =>
-        {
-            //throw new NotImplementedException();
-            //InvokeCommand.InvokeScript(Action, false, PipelineResultTypes.Output, null, new object[] { e.Topic, e.Payload });
-        };
+        // The messages arrive on a thread without a runspace. The event manager of PowerShell queues
+        // them and runs the action in the runspace of the user (same as Register-ObjectEvent).
+        var subscriber = Events.SubscribeEvent(
+            Session,
+            nameof(PsMqttSession.MessageReceived),
+            Guid.NewGuid().ToString(),
+            null,
+            Action,
+            false,
+            false);
 
-        Session.MessageReceived += handler;
-        WriteObject($"Handler registered for MQTT messages on session.");
+        // The name of the job is the source identifier for Unregister-Event.
+        WriteObject(subscriber.Action);
     }
 }

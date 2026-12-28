@@ -33,7 +33,10 @@ public class ConnectMqttSessionCmdlet : PSCmdlet
     protected override void ProcessRecord()
     {
         var clientOptionsBuilder = new MqttClientOptionsBuilder();
-        clientOptionsBuilder.WithTcpServer(Host, Port);
+        clientOptionsBuilder.WithTcpServer(Host, Port)
+            .WithClientId(ClientId)
+            .WithCleanSession(CleanSession)
+            .WithTlsOptions(o => o.UseTls(UseTls));
 
         if (Username != null)
         {

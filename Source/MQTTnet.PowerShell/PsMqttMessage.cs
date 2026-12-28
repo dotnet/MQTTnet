@@ -2,7 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
-using System.Management.Automation;
+using System.Diagnostics.CodeAnalysis;
 using MQTTnet.Packets;
 
 namespace MQTTnet.PowerShell;
@@ -17,7 +17,9 @@ public class PsMqttConnectResult
 
 }
 
-public class PsMqttMessage
+// Inherits from EventArgs so that PowerShell fills $EventArgs in event actions.
+[SuppressMessage("Naming", "CA1710:Identifiers should have correct suffix", Justification = "The type is also the output of Receive-MqttMessage.")]
+public class PsMqttMessage : EventArgs
 {
     public required string? ContentType { get; init; }
     public required string Payload { get; init; }

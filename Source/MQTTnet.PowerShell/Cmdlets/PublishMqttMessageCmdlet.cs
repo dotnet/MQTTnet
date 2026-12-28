@@ -11,6 +11,7 @@ public class PublishMqttMessageCmdlet : PSCmdlet
     public string? Payload { get; set; }
 
     [Parameter]
+    [ValidateRange(0, 2)]
     public int QoS { get; set; } = 0;
 
     [Parameter]
@@ -22,12 +23,16 @@ public class PublishMqttMessageCmdlet : PSCmdlet
     [Parameter(Mandatory = true)]
     public required string Topic { get; set; }
 
+    [Parameter]
     public string? ContentType { get; set; }
 
+    [Parameter]
     public string? ResponseTopic { get; set; }
 
+    [Parameter]
     public ushort TopicAlias { get; set; }
 
+    [Parameter]
     public uint MessageExpiryInterval { get; set; }
 
     protected override void ProcessRecord()

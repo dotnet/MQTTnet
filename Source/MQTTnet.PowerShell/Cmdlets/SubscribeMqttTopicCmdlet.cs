@@ -15,6 +15,7 @@ public class SubscribeMqttTopicCmdlet : PSCmdlet
     public bool NoLocal { get; set; }
 
     [Parameter]
+    [ValidateRange(0, 2)]
     public int QoS { get; set; } = 0;
 
     [Parameter]

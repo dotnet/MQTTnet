@@ -171,6 +171,75 @@ public sealed class Session_Tests : BaseTestClass
     }
 
     [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Reconnect_While_Closed_Connection_Is_Cleaned_Up(bool cleanStart)
+    {
+        // See #2180: The server removed the client and the session of a closed connection by its client ID.
+        // When the same client reconnected before that cleanup was done, the new connection was removed instead.
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer();
+
+        var clientId = TestContext.TestName + "_" + cleanStart;
+        var cleanupPaused = 0;
+        using var cleanupReached = new ManualResetEventSlim();
+        using var continueCleanup = new ManualResetEventSlim();
+
+        // Pause the cleanup of the first connection while it deletes the session.
+        testEnvironment.ServerLogger.LogMessagePublished += (_, e) =>
+        {
+            if (e.LogMessage.Message == $"Deleting session for client '{clientId}'." && Interlocked.Exchange(ref cleanupPaused, 1) == 0)
+            {
+                cleanupReached.Set();
+                continueCleanup.Wait(TimeSpan.FromSeconds(10));
+            }
+        };
+
+        var options = testEnvironment.ClientFactory.CreateClientOptionsBuilder()
+            .WithTcpServer("127.0.0.1", testEnvironment.ServerPort)
+            .WithProtocolVersion(MqttProtocolVersion.V500)
+            .WithClientId(clientId)
+            .WithCleanStart(cleanStart)
+            .WithSessionExpiryInterval(0)
+            .Build();
+
+        // The client instance is reused for the reconnect, as in the issue.
+        var client = testEnvironment.CreateClient();
+        await client.ConnectAsync(options);
+        await client.DisconnectAsync();
+
+        Assert.IsTrue(cleanupReached.Wait(TimeSpan.FromSeconds(5)), "The cleanup of the first connection was not reached.");
+
+        MqttClientConnectResult connectResult;
+        try
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            connectResult = await client.ConnectAsync(options, timeout.Token);
+        }
+        finally
+        {
+            continueCleanup.Set();
+        }
+
+        await MediumTestDelay();
+
+        Assert.AreEqual(MqttClientConnectResultCode.Success, connectResult.ResultCode);
+
+        // The first connection used a session expiry interval of 0, so its session must not be resumed.
+        Assert.IsFalse(connectResult.IsSessionPresent);
+
+        Assert.IsTrue(client.IsConnected);
+        await client.PingAsync();
+
+        var clients = await testEnvironment.Server.GetClientsAsync();
+        Assert.HasCount(1, clients);
+        Assert.AreEqual(clientId, clients[0].Id);
+
+        var sessions = await testEnvironment.Server.GetSessionsAsync();
+        Assert.HasCount(1, sessions);
+    }
+
+    [TestMethod]
     [DataRow(MqttQualityOfServiceLevel.ExactlyOnce)]
     [DataRow(MqttQualityOfServiceLevel.AtLeastOnce)]
     public async Task Retry_If_Not_PubAck(MqttQualityOfServiceLevel qos)

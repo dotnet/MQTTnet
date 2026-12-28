@@ -25,7 +25,7 @@ public static class ClientTest
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", MqttPorts.Default)
                 }
             };
 

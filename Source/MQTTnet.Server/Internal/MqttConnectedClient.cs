@@ -274,6 +274,14 @@ public sealed class MqttConnectedClient : IDisposable
 
     async Task HandleIncomingSubscribePacket(MqttSubscribePacket subscribePacket, CancellationToken cancellationToken)
     {
+        if (subscribePacket.TopicFilters.Any(f => f.NoLocal && MqttSharedSubscription.IsSharedSubscription(f.Topic)))
+        {
+            // It is a Protocol Error to set the No Local bit to 1 on a Shared Subscription [MQTT-3.8.3-4].
+            _logger.Warning("Client '{0}': Using NoLocal with a shared subscription is not allowed [MQTT-3.8.3-4].", Id);
+            await StopAsync(new MqttServerClientDisconnectOptions { ReasonCode = MqttDisconnectReasonCode.ProtocolError }).ConfigureAwait(false);
+            return;
+        }
+
         var subscribeResult = await Session.Subscribe(subscribePacket, cancellationToken).ConfigureAwait(false);
 
         var subAckPacket = MqttSubAckPacketFactory.Create(subscribePacket, subscribeResult);

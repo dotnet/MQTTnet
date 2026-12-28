@@ -85,6 +85,7 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         var maxQoSLevel = -1; // Not subscribed.
 
         HashSet<uint> subscriptionIdentifiers = null;
+        List<MqttSubscription> sharedSubscriptions = null;
         var retainAsPublished = false;
 
         foreach (var subscription in possibleSubscriptions)
@@ -97,6 +98,18 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
 
             if (MqttTopicFilterComparer.Compare(topic, subscription.Topic) != MqttTopicFilterCompareResult.IsMatch)
             {
+                continue;
+            }
+
+            if (subscription.SharedSubscription != null)
+            {
+                // The receiver is selected later from all clients of the group.
+                if (sharedSubscriptions == null)
+                {
+                    sharedSubscriptions = new List<MqttSubscription>();
+                }
+
+                sharedSubscriptions.Add(subscription);
                 continue;
             }
 
@@ -124,13 +137,22 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
 
         if (maxQoSLevel == -1)
         {
-            return CheckSubscriptionsResult.NotSubscribed;
+            if (sharedSubscriptions == null)
+            {
+                return CheckSubscriptionsResult.NotSubscribed;
+            }
+
+            return new CheckSubscriptionsResult
+            {
+                SharedSubscriptions = sharedSubscriptions
+            };
         }
 
         var result = new CheckSubscriptionsResult
         {
             IsSubscribed = true,
             RetainAsPublished = retainAsPublished,
+            SharedSubscriptions = sharedSubscriptions,
             SubscriptionIdentifiers = subscriptionIdentifiers?.ToList() ?? EmptySubscriptionIdentifiers,
 
             // Start with the same QoS as the publisher.
@@ -341,7 +363,8 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         _subscriptionsLock.EnterWriteLock();
         try
         {
-            MqttTopicHash.Calculate(topicFilter.Topic, out var topicHash, out _, out var hasWildcard);
+            var topicHash = subscription.TopicHash;
+            var hasWildcard = subscription.TopicHasWildcard;
 
             if (_subscriptions.TryGetValue(topicFilter.Topic, out var existingSubscription))
             {
@@ -406,6 +429,12 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         CreateSubscriptionResult createSubscriptionResult,
         SubscribeResult subscribeResult)
     {
+        if (createSubscriptionResult.Subscription.SharedSubscription != null)
+        {
+            // Retained messages are not sent when a shared subscription is created.
+            return;
+        }
+
         if (createSubscriptionResult.Subscription.RetainHandling == MqttRetainHandling.DoNotSendOnSubscribe)
         {
             // This is a MQTT V5+ feature.
@@ -475,13 +504,15 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
             eventArgs.Response.ReasonCode = MqttSubscribeReasonCode.GrantedQoS2;
         }
 
-        if (topicFilter.Topic.StartsWith("$share/", StringComparison.InvariantCulture))
-        {
-            eventArgs.Response.ReasonCode = MqttSubscribeReasonCode.SharedSubscriptionsNotSupported;
-        }
-        else
+        if (!IsInvalidSharedSubscription(topicFilter))
         {
             await _eventContainer.InterceptingSubscriptionEvent.InvokeAsync(eventArgs).ConfigureAwait(false);
+        }
+
+        // Check the topic filter from the event args because the interceptor can change it.
+        if (IsInvalidSharedSubscription(eventArgs.TopicFilter))
+        {
+            eventArgs.Response.ReasonCode = MqttSubscribeReasonCode.TopicFilterInvalid;
         }
 
         return eventArgs;
@@ -504,6 +535,16 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         await _eventContainer.InterceptingUnsubscriptionEvent.InvokeAsync(clientUnsubscribingTopicEventArgs).ConfigureAwait(false);
 
         return clientUnsubscribingTopicEventArgs;
+    }
+
+    static bool IsInvalidSharedSubscription(MqttTopicFilter topicFilter)
+    {
+        if (!MqttSharedSubscription.IsSharedSubscription(topicFilter?.Topic))
+        {
+            return false;
+        }
+
+        return topicFilter.NoLocal || !MqttSharedSubscription.TryGetTopicFilter(topicFilter.Topic, out _);
     }
 
     sealed class CreateSubscriptionResult

@@ -41,18 +41,11 @@ public sealed class MqttSessionsStorage
             return false;
         }
 
-        // If the Session Expiry Interval is 0xFFFFFFFF (UINT_MAX), the Session does not expire.
-        if (session.ExpiryInterval > 0 && session.ExpiryInterval != uint.MaxValue)
+        if (session.IsExpired)
         {
-            if (session.DisconnectedTimestamp.HasValue)
-            {
-                if (DateTime.UtcNow > session.DisconnectedTimestamp.Value.AddSeconds(session.ExpiryInterval))
-                {
-                    TryRemoveSession(id, out var oldSession);
-                    oldSession?.Dispose();
-                    return false;
-                }
-            }
+            TryRemoveSession(id, out var oldSession);
+            oldSession?.Dispose();
+            return false;
         }
 
         return true;

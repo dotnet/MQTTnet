@@ -15,6 +15,10 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
     readonly MqttBufferWriter _bufferWriter = bufferWriter ?? throw new ArgumentNullException(nameof(bufferWriter));
     readonly MqttV5PropertiesWriter _propertiesWriter = new(new MqttBufferWriter(1024, 4096));
 
+    internal bool AllowProblemInformation { get; set; } = true;
+
+    internal bool AllowResponseInformation { get; set; } = true;
+
     public MqttPacketBuffer Encode(MqttPacket packet)
     {
         ArgumentNullException.ThrowIfNull(packet);
@@ -58,8 +62,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
     {
         _propertiesWriter.WriteAuthenticationMethod(packet.AuthenticationMethod);
         _propertiesWriter.WriteAuthenticationData(packet.AuthenticationData);
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         // MQTT spec: The Reason Code and Property Length can be omitted if the Reason Code is 0x00 (Success) and there are no Properties.
         // In this case the AUTH has a Remaining Length of 0.
@@ -101,7 +104,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
         _propertiesWriter.WriteSubscriptionIdentifiersAvailable(packet.SubscriptionIdentifiersAvailable);
         _propertiesWriter.WriteSharedSubscriptionAvailable(packet.SharedSubscriptionAvailable);
         _propertiesWriter.WriteServerKeepAlive(packet.ServerKeepAlive);
-        _propertiesWriter.WriteResponseInformation(packet.ResponseInformation);
+        _propertiesWriter.WriteResponseInformation(AllowResponseInformation ? packet.ResponseInformation : null);
         _propertiesWriter.WriteServerReference(packet.ServerReference);
         _propertiesWriter.WriteUserProperties(packet.UserProperties);
 
@@ -258,8 +261,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         if (_propertiesWriter.Length > 0 || packet.ReasonCode != MqttPubAckReasonCode.Success)
         {
@@ -277,8 +279,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         if (_propertiesWriter.Length > 0 || packet.ReasonCode != MqttPubCompReasonCode.Success)
         {
@@ -352,8 +353,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
     {
         ThrowIfPacketIdentifierIsInvalid(packet.PacketIdentifier, packet);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
@@ -371,8 +371,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
     {
         ThrowIfPacketIdentifierIsInvalid(packet.PacketIdentifier, packet);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
@@ -397,8 +396,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         _propertiesWriter.WriteTo(_bufferWriter);
         _propertiesWriter.Reset();
@@ -468,8 +466,7 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
 
         _bufferWriter.WriteTwoByteInteger(packet.PacketIdentifier);
 
-        _propertiesWriter.WriteReasonString(packet.ReasonString);
-        _propertiesWriter.WriteUserProperties(packet.UserProperties);
+        WriteProblemInformation(packet.ReasonString, packet.UserProperties);
 
         _propertiesWriter.WriteTo(_bufferWriter);
         _propertiesWriter.Reset();
@@ -504,6 +501,16 @@ public sealed class MqttV5PacketEncoder(MqttBufferWriter bufferWriter)
         }
 
         return MqttBufferWriter.BuildFixedHeader(MqttControlPacketType.Unsubscribe, 0x02);
+    }
+
+    // MQTT-3.1.2-29 exempts PUBLISH, CONNACK and DISCONNECT.
+    void WriteProblemInformation(string reasonString, List<MqttUserProperty> userProperties)
+    {
+        if (AllowProblemInformation)
+        {
+            _propertiesWriter.WriteReasonString(reasonString);
+            _propertiesWriter.WriteUserProperties(userProperties);
+        }
     }
 
     static void ThrowIfPacketIdentifierIsInvalid(ushort packetIdentifier, MqttPacket packet)

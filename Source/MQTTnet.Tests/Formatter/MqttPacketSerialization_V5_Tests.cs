@@ -4,7 +4,9 @@
 
 using System.Buffers;
 using System.Text;
+using MQTTnet.Adapter;
 using MQTTnet.Formatter;
+using MQTTnet.Formatter.V5;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
 
@@ -14,6 +16,41 @@ namespace MQTTnet.Tests.Formatter;
 [TestClass]
 public sealed class MqttPacketSerialization_V5_Tests
 {
+    [TestMethod]
+    public void Respect_Explicit_Zero_Information_Requests()
+    {
+        var formatter = new MqttV5PacketFormatter(new MqttBufferWriter(4096, 65535));
+        // The client builder omits 0x19 when false. Send both properties explicitly on the wire.
+        byte[] body = [0, 4, 77, 81, 84, 84, 5, 2, 0, 0, 4, 0x19, 0, 0x17, 0, 0, 1, 65];
+        formatter.Decode(new ReceivedMqttPacket(0x10, body, body.Length + 2));
+
+        List<MqttUserProperty> properties = [new MqttUserProperty("key", "value"u8.ToArray())];
+        var connAck = new MqttConnAckPacket { ResponseInformation = "reply", ReasonString = "details", UserProperties = properties };
+        AssertEncoding(connAck, new MqttConnAckPacket { ReasonString = "details", UserProperties = properties });
+        AssertEncoding(new MqttAuthPacket { ReasonString = "details", UserProperties = properties }, new MqttAuthPacket());
+        AssertEncoding(new MqttPubAckPacket { PacketIdentifier = 1, ReasonString = "details", UserProperties = properties }, new MqttPubAckPacket { PacketIdentifier = 1 });
+        AssertEncoding(new MqttPubRecPacket { PacketIdentifier = 1, ReasonString = "details", UserProperties = properties }, new MqttPubRecPacket { PacketIdentifier = 1 });
+        AssertEncoding(new MqttPubRelPacket { PacketIdentifier = 1, ReasonString = "details", UserProperties = properties }, new MqttPubRelPacket { PacketIdentifier = 1 });
+        AssertEncoding(new MqttPubCompPacket { PacketIdentifier = 1, ReasonString = "details", UserProperties = properties }, new MqttPubCompPacket { PacketIdentifier = 1 });
+
+        var subAck = new MqttSubAckPacket { PacketIdentifier = 1, ReasonCodes = [MqttSubscribeReasonCode.GrantedQoS0] };
+        var unsubAck = new MqttUnsubAckPacket { PacketIdentifier = 1, ReasonCodes = [MqttUnsubscribeReasonCode.Success] };
+        AssertEncoding(new MqttSubAckPacket { PacketIdentifier = 1, ReasonCodes = subAck.ReasonCodes, ReasonString = "details", UserProperties = properties }, subAck);
+        AssertEncoding(new MqttUnsubAckPacket { PacketIdentifier = 1, ReasonCodes = unsubAck.ReasonCodes, ReasonString = "details", UserProperties = properties }, unsubAck);
+
+        var publish = new MqttPublishPacket { Topic = "test", UserProperties = properties };
+        var disconnect = new MqttDisconnectPacket { ReasonString = "details", UserProperties = properties };
+        AssertEncoding(publish, publish);
+        AssertEncoding(disconnect, disconnect);
+        Assert.AreEqual("reply", connAck.ResponseInformation);
+
+        void AssertEncoding(MqttPacket packet, MqttPacket expected)
+        {
+            var bytes = MqttPacketSerializationHelper.EncodePacket(expected, MqttProtocolVersion.V500);
+            CollectionAssert.AreEqual(bytes, formatter.Encode(packet).ToArray(), packet.GetType().Name);
+        }
+    }
+
     [TestMethod]
     public void Empty_Auth_Packet_Is_Success()
     {

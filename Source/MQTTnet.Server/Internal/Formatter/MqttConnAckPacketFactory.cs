@@ -32,7 +32,7 @@ public static class MqttConnAckPacketFactory
             ServerReference = validatingConnectionEventArgs.ServerReference,
             UserProperties = validatingConnectionEventArgs.ResponseUserProperties,
 
-            ResponseInformation = null,
+            ResponseInformation = validatingConnectionEventArgs.RequestResponseInformation ? validatingConnectionEventArgs.ResponseInformation : null,
             MaximumPacketSize = 0, // Unlimited,
             ReceiveMaximum = 0 // Unlimited
         };

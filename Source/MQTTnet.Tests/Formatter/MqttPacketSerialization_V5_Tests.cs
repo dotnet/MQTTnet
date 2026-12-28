@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using System.Text;
+using MQTTnet.Exceptions;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
@@ -405,5 +406,55 @@ public sealed class MqttPacketSerialization_V5_Tests
         Assert.HasCount(unsubscribePacket.TopicFilters.Count, deserialized.TopicFilters);
         Assert.AreEqual(unsubscribePacket.TopicFilters[0], deserialized.TopicFilters[0]);
         CollectionAssert.AreEqual(unsubscribePacket.UserProperties, deserialized.UserProperties);
+    }
+
+    [TestMethod]
+    public void Reject_ConnAck_With_Zero_MaximumPacketSize_V500()
+    {
+        byte[] packet = [0x20, 0x08, 0x00, 0x00, 0x05, 0x27, 0x00, 0x00, 0x00, 0x00];
+
+        Assert.ThrowsExactly<MqttProtocolViolationException>(() =>
+            MqttPacketSerializationHelper.DecodePacket(packet, MqttProtocolVersion.V500));
+    }
+
+    [TestMethod]
+    public void Reject_ConnAck_With_Duplicate_MaximumPacketSize_V500()
+    {
+        byte[] packet = [0x20, 0x0D, 0x00, 0x00, 0x0A, 0x27, 0x00, 0x00, 0x04, 0x00, 0x27, 0x00, 0x00, 0x04, 0x00];
+
+        Assert.ThrowsExactly<MqttProtocolViolationException>(() =>
+            MqttPacketSerializationHelper.DecodePacket(packet, MqttProtocolVersion.V500));
+    }
+
+    [TestMethod]
+    public void Reject_Connect_With_Zero_MaximumPacketSize_V500()
+    {
+        byte[] packet =
+        [
+            0x10, 0x13,
+            0x00, 0x04, (byte)'M', (byte)'Q', (byte)'T', (byte)'T',
+            0x05, 0x02, 0x00, 0x0A,
+            0x05, 0x27, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x01, (byte)'c'
+        ];
+
+        Assert.ThrowsExactly<MqttProtocolViolationException>(() =>
+            MqttPacketSerializationHelper.DecodePacket(packet, MqttProtocolVersion.V500));
+    }
+
+    [TestMethod]
+    public void Reject_Connect_With_Duplicate_MaximumPacketSize_V500()
+    {
+        byte[] packet =
+        [
+            0x10, 0x18,
+            0x00, 0x04, (byte)'M', (byte)'Q', (byte)'T', (byte)'T',
+            0x05, 0x02, 0x00, 0x0A,
+            0x0A, 0x27, 0x00, 0x00, 0x04, 0x00, 0x27, 0x00, 0x00, 0x04, 0x00,
+            0x00, 0x01, (byte)'c'
+        ];
+
+        Assert.ThrowsExactly<MqttProtocolViolationException>(() =>
+            MqttPacketSerializationHelper.DecodePacket(packet, MqttProtocolVersion.V500));
     }
 }

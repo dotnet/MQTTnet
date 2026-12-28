@@ -120,6 +120,10 @@ public sealed class MqttClient : Disposable, IMqttClient
 
             var adapter = _adapterFactory.CreateClientAdapter(options, new MqttPacketInspector(_events.InspectPacketEvent, _rootLogger), _rootLogger);
             _adapter = adapter ?? throw new InvalidOperationException("The adapter factory did not provide an adapter.");
+            if (adapter.MaximumPacketSize == 0 && options.MaximumPacketSize > 0)
+            {
+                adapter.MaximumPacketSize = options.MaximumPacketSize;
+            }
 
             _unexpectedDisconnectPacket = null;
 
@@ -511,6 +515,11 @@ public sealed class MqttClient : Disposable, IMqttClient
             return connectResult;
         }
 
+        if (Options.ProtocolVersion == MqttProtocolVersion.V500 && connectResult.MaximumPacketSize is > 0)
+        {
+            channelAdapter.MaximumOutboundPacketSize = connectResult.MaximumPacketSize.Value;
+        }
+
         _publishPacketReceiverTask = Task.Run(() => ProcessReceivedPublishPackets(backgroundCancellationToken), backgroundCancellationToken);
         _packetReceiverTask = Task.Run(() => ReceivePacketsLoop(backgroundCancellationToken), backgroundCancellationToken);
 
@@ -834,6 +843,26 @@ public sealed class MqttClient : Disposable, IMqttClient
 
             if (exception is OperationCanceledException)
             {
+            }
+            else if (exception is MqttPacketTooLargeException)
+            {
+                _logger.Warning(exception, "Received packet exceeds configured maximum packet size.");
+                _disconnectReason = (int)MqttClientDisconnectReason.PacketTooLarge;
+
+                if (Options.ProtocolVersion == MqttProtocolVersion.V500)
+                {
+                    try
+                    {
+                        using var timeout = new CancellationTokenSource(Options.Timeout);
+                        await _adapter.SendPacketAsync(
+                            new MqttDisconnectPacket { ReasonCode = MqttDisconnectReasonCode.PacketTooLarge },
+                            timeout.Token).ConfigureAwait(false);
+                    }
+                    catch (Exception sendException)
+                    {
+                        _logger.Warning(sendException, "Error while sending DISCONNECT packet (PacketTooLarge).");
+                    }
+                }
             }
             else if (exception is MqttCommunicationException)
             {

@@ -220,8 +220,12 @@ public sealed class MqttTcpServerListener : IDisposable
                 var bufferWriter = new MqttBufferWriter(_serverOptions.WriterBufferSize, _serverOptions.WriterBufferSizeMax);
                 var packetFormatterAdapter = new MqttPacketFormatterAdapter(bufferWriter);
 
-                using var clientAdapter = new MqttChannelAdapter(tcpChannel, packetFormatterAdapter, _rootLogger);
-                clientAdapter.AllowPacketFragmentation = _options.AllowPacketFragmentation;
+                using var clientAdapter = new MqttChannelAdapter(tcpChannel, packetFormatterAdapter, _rootLogger)
+                {
+                    AllowPacketFragmentation = _options.AllowPacketFragmentation,
+                    MaximumPacketSize = _serverOptions.MaximumPacketSize
+                };
+
                 await clientHandler(clientAdapter).ConfigureAwait(false);
             }
         }

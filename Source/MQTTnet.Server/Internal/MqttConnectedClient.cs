@@ -138,8 +138,65 @@ public sealed class MqttConnectedClient : IDisposable
             return;
         }
 
-        await ChannelAdapter.SendPacketAsync(packet, cancellationToken).ConfigureAwait(false);
+        await SendPacketWithOptionalPropertyFallbackAsync(ChannelAdapter, packet, cancellationToken).ConfigureAwait(false);
         Statistics.HandleSentPacket(packet);
+    }
+
+    internal static async Task SendPacketWithOptionalPropertyFallbackAsync(IMqttChannelAdapter channelAdapter, MqttPacket packet, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await channelAdapter.SendPacketAsync(packet, cancellationToken).ConfigureAwait(false);
+        }
+        catch (MqttPacketTooLargeException) when (TryStripOptionalProperties(packet))
+        {
+            await channelAdapter.SendPacketAsync(packet, cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    static bool TryStripOptionalProperties(MqttPacket packet)
+    {
+        switch (packet)
+        {
+            case MqttConnAckPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttPubAckPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttPubRecPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttPubRelPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttPubCompPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttSubAckPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttUnsubAckPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttDisconnectPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            case MqttAuthPacket p when !string.IsNullOrEmpty(p.ReasonString) || p.UserProperties?.Count > 0:
+                p.ReasonString = null;
+                p.UserProperties = null;
+                return true;
+            default:
+                return false;
+        }
     }
 
     public async Task StopAsync(MqttServerClientDisconnectOptions disconnectOptions)
@@ -461,6 +518,11 @@ public sealed class MqttConnectedClient : IDisposable
         catch (OperationCanceledException)
         {
         }
+        catch (MqttPacketTooLargeException exception)
+        {
+            _logger.Warning(exception, "Client '{0}': Packet size exceeded the maximum allowed packet size.", Id);
+            await StopAsync(new MqttServerClientDisconnectOptions { ReasonCode = MqttDisconnectReasonCode.PacketTooLarge }).ConfigureAwait(false);
+        }
         catch (Exception exception)
         {
             if (exception is MqttCommunicationException)
@@ -517,6 +579,16 @@ public sealed class MqttConnectedClient : IDisposable
                 catch (OperationCanceledException)
                 {
                     packetBusItem.Cancel();
+                }
+                catch (MqttPacketTooLargeException exception)
+                {
+                    _logger.Warning(
+                        exception,
+                        "Client '{0}': Discarding outbound {1} packet because it exceeds the client's maximum packet size.",
+                        Id,
+                        packetBusItem.Packet.GetRfcName());
+
+                    packetBusItem.Complete();
                 }
                 catch (Exception exception)
                 {

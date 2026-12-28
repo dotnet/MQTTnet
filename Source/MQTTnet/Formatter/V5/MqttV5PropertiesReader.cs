@@ -102,7 +102,13 @@ public struct MqttV5PropertiesReader
 
     public uint ReadMaximumPacketSize()
     {
-        return _body.ReadFourByteInteger();
+        var value = _body.ReadFourByteInteger();
+        if (value == 0)
+        {
+            throw new MqttProtocolViolationException("Maximum Packet Size must not be 0.");
+        }
+
+        return value;
     }
 
     public MqttQualityOfServiceLevel ReadMaximumQoS()

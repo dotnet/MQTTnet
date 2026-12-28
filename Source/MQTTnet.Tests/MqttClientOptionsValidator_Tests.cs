@@ -49,4 +49,13 @@ public sealed class MqttClientOptionsValidator_Tests
     {
         new MqttClientOptionsBuilder().WithProtocolVersion(MqttProtocolVersion.V500).WithRequestResponseInformation().WithTcpServer("FAKE").Build();
     }
+
+    [TestMethod]
+    [DataRow(MqttProtocolVersion.V310)]
+    [DataRow(MqttProtocolVersion.V311)]
+    [DataRow(MqttProtocolVersion.V500)]
+    public void Succeed_When_Using_MaximumPacketSize(MqttProtocolVersion protocolVersion)
+    {
+        new MqttClientOptionsBuilder().WithProtocolVersion(protocolVersion).WithMaximumPacketSize(1024).WithTcpServer("FAKE").Build();
+    }
 }

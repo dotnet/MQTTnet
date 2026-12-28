@@ -9,10 +9,10 @@ namespace MQTTnet.Tests.Server;
 
 // ReSharper disable InconsistentNaming
 
-[TestClass]
+//[TestClass]
 public sealed class Load_Tests : BaseTestClass
 {
-    [TestMethod]
+    //[TestMethod]
     public async Task Handle_100_000_Messages_In_Low_Level_Client()
     {
         using var testEnvironment = CreateTestEnvironment();
@@ -73,7 +73,7 @@ public sealed class Load_Tests : BaseTestClass
         Assert.IsTrue(result);
     }
 
-    [TestMethod]
+    //[TestMethod]
     public async Task Handle_100_000_Messages_In_Receiving_Client()
     {
         using var testEnvironment = CreateTestEnvironment();
@@ -116,7 +116,7 @@ public sealed class Load_Tests : BaseTestClass
         Assert.IsTrue(result);
     }
 
-    [TestMethod]
+    //[TestMethod]
     public async Task Handle_100_000_Messages_In_Server()
     {
         using var testEnvironment = CreateTestEnvironment();

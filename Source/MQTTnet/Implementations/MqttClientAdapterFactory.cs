@@ -42,6 +42,7 @@ public sealed class MqttClientAdapterFactory : IMqttClientAdapterFactory
         return new MqttChannelAdapter(channel, packetFormatterAdapter, logger)
         {
             AllowPacketFragmentation = options.AllowPacketFragmentation,
+            MaximumPacketSize = options.MaximumPacketSize,
             PacketInspector = packetInspector
         };
     }

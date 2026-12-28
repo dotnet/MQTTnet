@@ -178,6 +178,52 @@ public class MqttConnectionContextTest
         await Assert.ThrowsExactlyAsync<MqttCommunicationException>(() => ctx.ReceivePacketAsync(timeout.Token)).ConfigureAwait(false);
     }
 
+    [TestMethod]
+    public async Task TestReceivePacketAsyncInterruptsOversizedPacketAndAllowsSendingDisconnect()
+    {
+        var serializer = new MqttPacketFormatterAdapter(MqttProtocolVersion.V500, new MqttBufferWriter(4096, 65535));
+        var pipe = new DuplexPipeMockup();
+        var connection = new DefaultConnectionContext
+        {
+            Transport = pipe
+        };
+        using var ctx = new MqttConnectionContext(serializer, connection)
+        {
+            MaximumPacketSize = 1024
+        };
+
+        // Write only the 5-byte fixed header claiming ~256 MB without writing the body.
+        await pipe.Receive.Writer.WriteAsync(new byte[] { 0x30, 0xFF, 0xFF, 0xFF, 0x7F }).ConfigureAwait(false);
+
+        await Assert.ThrowsExactlyAsync<MqttPacketTooLargeException>(() => ctx.ReceivePacketAsync(CancellationToken.None)).ConfigureAwait(false);
+
+        // Outbound pipe remains open so the server can send DISCONNECT(PacketTooLarge) before disconnecting.
+        await ctx.SendPacketAsync(new MqttDisconnectPacket { ReasonCode = MqttDisconnectReasonCode.PacketTooLarge }, CancellationToken.None).ConfigureAwait(false);
+
+        var sentResult = await pipe.Send.Reader.ReadAsync().ConfigureAwait(false);
+        Assert.IsGreaterThanOrEqualTo(3L, sentResult.Buffer.Length);
+    }
+
+    [TestMethod]
+    public async Task TestSendPacketAsyncThrowsWhenPacketExceedsMaximumOutboundPacketSize()
+    {
+        var serializer = new MqttPacketFormatterAdapter(MqttProtocolVersion.V500, new MqttBufferWriter(4096, 65535));
+        var pipe = new DuplexPipeMockup();
+        var connection = new DefaultConnectionContext
+        {
+            Transport = pipe
+        };
+        using var ctx = new MqttConnectionContext(serializer, connection)
+        {
+            MaximumOutboundPacketSize = 16
+        };
+
+        await Assert.ThrowsExactlyAsync<MqttPacketTooLargeException>(() =>
+            ctx.SendPacketAsync(new MqttPublishPacket { Topic = "t", PayloadSegment = new byte[64] }, CancellationToken.None)).ConfigureAwait(false);
+
+        Assert.IsFalse(pipe.Send.Reader.TryRead(out _));
+    }
+
     sealed class Startup
     {
 #pragma warning disable CA1822

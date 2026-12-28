@@ -21,7 +21,10 @@ public sealed class MqttClientConnectionContextFactory : IMqttClientAdapterFacto
                 var tcpConnection = new SocketConnection(tcpOptions.RemoteEndpoint);
 
                 var formatter = new MqttPacketFormatterAdapter(options.ProtocolVersion, new MqttBufferWriter(4096, 65535));
-                return new MqttConnectionContext(formatter, tcpConnection);
+                return new MqttConnectionContext(formatter, tcpConnection)
+                {
+                    MaximumPacketSize = options.MaximumPacketSize
+                };
             }
             default:
             {

@@ -103,6 +103,10 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
 
     public MqttPacketFormatterAdapter PacketFormatterAdapter { get; }
 
+    public uint MaximumOutboundPacketSize { get; set; }
+
+    public uint MaximumPacketSize { get; set; }
+
     public EndPoint RemoteEndPoint
     {
         get
@@ -174,7 +178,7 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
                 {
                     if (!buffer.IsEmpty)
                     {
-                        if (PacketFormatterAdapter.TryDecode(buffer, out var packet, out consumed, out observed, out var received))
+                        if (PacketFormatterAdapter.TryDecode(buffer, MaximumPacketSize, out var packet, out consumed, out observed, out var received))
                         {
                             BytesReceived += received;
                             return packet;
@@ -199,7 +203,10 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
         {
             // completing the channel makes sure that there is no more data read after a protocol error
             _input?.Complete(exception);
-            _output?.Complete(exception);
+            if (exception is not MqttPacketTooLargeException)
+            {
+                _output?.Complete(exception);
+            }
 
             throw;
         }
@@ -221,6 +228,12 @@ public sealed class MqttConnectionContext : IMqttChannelAdapter
             try
             {
                 var buffer = PacketFormatterAdapter.Encode(packet);
+
+                var maximumOutboundPacketSize = MaximumOutboundPacketSize;
+                if (maximumOutboundPacketSize > 0 && (uint)buffer.Length > maximumOutboundPacketSize)
+                {
+                    throw new MqttPacketTooLargeException($"Outbound packet size ({buffer.Length} bytes) exceeds the maximum allowed packet size ({maximumOutboundPacketSize} bytes).");
+                }
 
                 if (buffer.Payload.Length == 0)
                 {

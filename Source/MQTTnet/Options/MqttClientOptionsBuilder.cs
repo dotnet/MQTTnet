@@ -238,8 +238,8 @@ public sealed class MqttClientOptionsBuilder
     /// <summary>
     ///     Usually the MQTT packets can be sent partially. This is done by using multiple TCP packets
     ///     or WebSocket frames etc. Unfortunately not all brokers (like Amazon Web Services (AWS)) do support this feature and
-    ///     will close the connection when receiving such packets. If such a service is used this flag must
-    ///     be set to _true_.
+    ///     will close the connection when receiving such packets. If such a service is used this method
+    ///     must be called.
     /// </summary>
     public MqttClientOptionsBuilder WithoutPacketFragmentation()
     {

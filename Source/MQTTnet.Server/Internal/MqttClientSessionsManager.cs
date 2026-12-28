@@ -26,11 +26,14 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
     readonly MqttRetainedMessagesManager _retainedMessagesManager;
     readonly IMqttNetLogger _rootLogger;
     readonly ReaderWriterLockSlim _sessionsManagementLock = new();
+    readonly object _sharedSubscriptionsSyncRoot = new();
 
     // The _sessions dictionary contains all session, the _subscriberSessions hash set contains subscriber sessions only.
     // See the MqttSubscription object for a detailed explanation.
     readonly MqttSessionsStorage _sessionsStorage = new();
     readonly HashSet<MqttSession> _subscriberSessions = [];
+
+    long _lastSharedMessageNumber;
 
     public MqttClientSessionsManager(MqttServerOptions options, MqttRetainedMessagesManager retainedMessagesManager, MqttServerEventContainer eventContainer, IMqttNetLogger logger)
     {
@@ -175,6 +178,9 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
                 // Calculate application message topic hash once for subscription checks
                 MqttTopicHash.Calculate(applicationMessage.Topic, out var topicHash, out _, out _);
 
+                // The key is the full shared subscription ($share/{group}/{filter}).
+                Dictionary<string, List<SharedSubscriber>> sharedSubscribers = null;
+
                 foreach (var session in subscriberSessions)
                 {
                     if (!session.TryCheckSubscriptions(applicationMessage.Topic, topicHash, applicationMessage.QualityOfServiceLevel, senderId, out var checkSubscriptionsResult))
@@ -184,46 +190,43 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
                         continue;
                     }
 
+                    if (checkSubscriptionsResult.SharedSubscriptions != null)
+                    {
+                        sharedSubscribers ??= new Dictionary<string, List<SharedSubscriber>>();
+
+                        foreach (var subscription in checkSubscriptionsResult.SharedSubscriptions)
+                        {
+                            if (!sharedSubscribers.TryGetValue(subscription.SharedSubscription, out var subscribers))
+                            {
+                                subscribers = new List<SharedSubscriber>();
+                                sharedSubscribers.Add(subscription.SharedSubscription, subscribers);
+                            }
+
+                            subscribers.Add(new SharedSubscriber(session, subscription));
+                        }
+                    }
+
                     if (!checkSubscriptionsResult.IsSubscribed)
                     {
                         continue;
                     }
 
-                    if (await _eventContainer.ShouldSkipEnqueue(senderId, session.Id, applicationMessage))
+                    var enqueueResult = await EnqueueApplicationMessage(session, senderId, applicationMessage, checkSubscriptionsResult).ConfigureAwait(false);
+                    if (enqueueResult != null)
                     {
-                        continue;
+                        matchingSubscribersCount++;
                     }
+                }
 
-                    var publishPacketCopy = MqttPublishPacketFactory.Create(applicationMessage);
-                    publishPacketCopy.QualityOfServiceLevel = checkSubscriptionsResult.QualityOfServiceLevel;
-                    publishPacketCopy.SubscriptionIdentifiers = checkSubscriptionsResult.SubscriptionIdentifiers;
-
-                    if (publishPacketCopy.QualityOfServiceLevel > 0)
+                if (sharedSubscribers != null)
+                {
+                    foreach (var subscribers in sharedSubscribers.Values)
                     {
-                        publishPacketCopy.PacketIdentifier = session.PacketIdentifierProvider.GetNextPacketIdentifier();
+                        if (await EnqueueSharedApplicationMessage(subscribers, senderId, applicationMessage).ConfigureAwait(false))
+                        {
+                            matchingSubscribersCount++;
+                        }
                     }
-
-                    if (checkSubscriptionsResult.RetainAsPublished)
-                    {
-                        // Transfer the original retain state from the publisher. This is a MQTTv5 feature.
-                        publishPacketCopy.Retain = applicationMessage.Retain;
-                    }
-                    else
-                    {
-                        publishPacketCopy.Retain = false;
-                    }
-
-                    matchingSubscribersCount++;
-
-                    var result = session.EnqueueDataPacket(new MqttPacketBusItem(publishPacketCopy));
-
-                    if (_eventContainer.ApplicationMessageEnqueuedOrDroppedEvent.HasHandlers)
-                    {
-                        var eventArgs = new ApplicationMessageEnqueuedEventArgs(senderId, session.Id, applicationMessage, result == EnqueueDataPacketResult.Dropped);
-                        await _eventContainer.ApplicationMessageEnqueuedOrDroppedEvent.InvokeAsync(eventArgs).ConfigureAwait(false);
-                    }
-
-                    _logger.Verbose("Client '{0}': Queued PUBLISH packet with topic '{1}'", session.Id, applicationMessage.Topic);
                 }
 
                 if (matchingSubscribersCount == 0)
@@ -638,6 +641,94 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         return new MqttSession(connectPacket, validatingConnectionEventArgs.SessionItems, _options, _eventContainer, _retainedMessagesManager, this);
     }
 
+    async Task<EnqueueDataPacketResult?> EnqueueApplicationMessage(
+        MqttSession session,
+        string senderId,
+        MqttApplicationMessage applicationMessage,
+        CheckSubscriptionsResult checkSubscriptionsResult)
+    {
+        if (await _eventContainer.ShouldSkipEnqueue(senderId, session.Id, applicationMessage).ConfigureAwait(false))
+        {
+            return null;
+        }
+
+        var publishPacketCopy = MqttPublishPacketFactory.Create(applicationMessage);
+        publishPacketCopy.QualityOfServiceLevel = checkSubscriptionsResult.QualityOfServiceLevel;
+        publishPacketCopy.SubscriptionIdentifiers = checkSubscriptionsResult.SubscriptionIdentifiers;
+
+        if (publishPacketCopy.QualityOfServiceLevel > 0)
+        {
+            publishPacketCopy.PacketIdentifier = session.PacketIdentifierProvider.GetNextPacketIdentifier();
+        }
+
+        if (checkSubscriptionsResult.RetainAsPublished)
+        {
+            // Transfer the original retain state from the publisher. This is a MQTTv5 feature.
+            publishPacketCopy.Retain = applicationMessage.Retain;
+        }
+        else
+        {
+            publishPacketCopy.Retain = false;
+        }
+
+        var result = session.EnqueueDataPacket(new MqttPacketBusItem(publishPacketCopy));
+
+        if (_eventContainer.ApplicationMessageEnqueuedOrDroppedEvent.HasHandlers)
+        {
+            var eventArgs = new ApplicationMessageEnqueuedEventArgs(senderId, session.Id, applicationMessage, result == EnqueueDataPacketResult.Dropped);
+            await _eventContainer.ApplicationMessageEnqueuedOrDroppedEvent.InvokeAsync(eventArgs).ConfigureAwait(false);
+        }
+
+        _logger.Verbose("Client '{0}': Queued PUBLISH packet with topic '{1}'", session.Id, applicationMessage.Topic);
+
+        return result;
+    }
+
+    async Task<bool> EnqueueSharedApplicationMessage(List<SharedSubscriber> subscribers, string senderId, MqttApplicationMessage applicationMessage)
+    {
+        var isFirst = true;
+        var isMatching = false;
+
+        // Try the next client of the group if the message is not accepted for the selected one.
+        foreach (var subscriber in SortSharedSubscribers(subscribers))
+        {
+            var subscription = subscriber.Subscription;
+
+            if (!isFirst)
+            {
+                MarkAsUsed(subscription);
+            }
+
+            isFirst = false;
+
+            var checkSubscriptionsResult = new CheckSubscriptionsResult
+            {
+                IsSubscribed = true,
+                RetainAsPublished = subscription.RetainAsPublished,
+                SubscriptionIdentifiers = subscription.Identifier > 0 ? [subscription.Identifier] : [],
+                QualityOfServiceLevel = applicationMessage.QualityOfServiceLevel
+            };
+
+            if (subscription.GrantedQualityOfServiceLevel < applicationMessage.QualityOfServiceLevel)
+            {
+                checkSubscriptionsResult.QualityOfServiceLevel = subscription.GrantedQualityOfServiceLevel;
+            }
+
+            var result = await EnqueueApplicationMessage(subscriber.Session, senderId, applicationMessage, checkSubscriptionsResult).ConfigureAwait(false);
+            if (result == EnqueueDataPacketResult.Enqueued)
+            {
+                return true;
+            }
+
+            if (result == EnqueueDataPacketResult.Dropped)
+            {
+                isMatching = true;
+            }
+        }
+
+        return isMatching;
+    }
+
     async Task FireApplicationMessageNotConsumedEvent(MqttApplicationMessage applicationMessage, string senderId)
     {
         if (!_eventContainer.ApplicationMessageNotConsumedEvent.HasHandlers)
@@ -664,6 +755,23 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         finally
         {
             _sessionsManagementLock.ExitReadLock();
+        }
+    }
+
+    bool IsConnected(MqttSession session)
+    {
+        lock (_clients)
+        {
+            return _clients.TryGetValue(session.Id, out var client) && client.Session == session && client.IsRunning;
+        }
+    }
+
+    void MarkAsUsed(MqttSubscription subscription)
+    {
+        lock (_sharedSubscriptionsSyncRoot)
+        {
+            _lastSharedMessageNumber++;
+            subscription.LastSharedMessageNumber = _lastSharedMessageNumber;
         }
     }
 
@@ -749,6 +857,38 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         return !eventArgs.AcceptEnqueue;
     }
 
+    List<SharedSubscriber> SortSharedSubscribers(List<SharedSubscriber> subscribers)
+    {
+        var candidates = new List<SharedSubscriber>(subscribers.Count);
+
+        foreach (var subscriber in subscribers)
+        {
+            subscriber.IsConnected = IsConnected(subscriber.Session);
+            subscriber.IsQueueFull = subscriber.Session.IsDataPacketQueueFull;
+
+            // The message would be lost if it is sent to a session which is already expired.
+            if (subscriber.IsConnected || !subscriber.Session.IsExpired)
+            {
+                candidates.Add(subscriber);
+            }
+        }
+
+        lock (_sharedSubscriptionsSyncRoot)
+        {
+            // Start with the client which was not used for the longest time (round robin). Clients which
+            // are not connected are only used if no other client is available.
+            candidates = candidates.OrderByDescending(s => s.IsConnected).ThenBy(s => s.IsQueueFull).ThenBy(s => s.Subscription.LastSharedMessageNumber).ToList();
+
+            if (candidates.Count > 0)
+            {
+                // Mark the first client within the same lock so that it is not selected for concurrent messages, too.
+                MarkAsUsed(candidates[0].Subscription);
+            }
+
+            return candidates;
+        }
+    }
+
     async Task<ValidatingConnectionEventArgs> ValidateConnection(MqttConnectPacket connectPacket, IMqttChannelAdapter channelAdapter, CancellationToken cancellationToken)
     {
         // TODO: Load session items from persisted sessions in the future.
@@ -768,5 +908,22 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
         }
 
         return eventArgs;
+    }
+
+    sealed class SharedSubscriber
+    {
+        public SharedSubscriber(MqttSession session, MqttSubscription subscription)
+        {
+            Session = session;
+            Subscription = subscription;
+        }
+
+        public bool IsConnected { get; set; }
+
+        public bool IsQueueFull { get; set; }
+
+        public MqttSession Session { get; }
+
+        public MqttSubscription Subscription { get; }
     }
 }

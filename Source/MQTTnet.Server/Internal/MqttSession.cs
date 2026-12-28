@@ -52,6 +52,23 @@ public sealed class MqttSession : IDisposable
 
     public bool HasSubscribedTopics => _subscribedTopics != null && _subscribedTopics.Count > 0;
 
+    public bool IsDataPacketQueueFull => PendingDataPacketsCount >= _serverOptions.MaxPendingMessagesPerClient;
+
+    public bool IsExpired
+    {
+        get
+        {
+            // If the Session Expiry Interval is 0xFFFFFFFF (UINT_MAX), the Session does not expire.
+            if (ExpiryInterval == 0 || ExpiryInterval == uint.MaxValue)
+            {
+                return false;
+            }
+
+            var disconnectedTimestamp = DisconnectedTimestamp;
+            return disconnectedTimestamp.HasValue && DateTime.UtcNow > disconnectedTimestamp.Value.AddSeconds(ExpiryInterval);
+        }
+    }
+
     public string Id => _connectPacket.ClientId;
 
     public string UserName => _connectPacket.Username;
@@ -112,7 +129,7 @@ public sealed class MqttSession : IDisposable
 
     public EnqueueDataPacketResult EnqueueDataPacket(MqttPacketBusItem packetBusItem)
     {
-        if (PendingDataPacketsCount >= _serverOptions.MaxPendingMessagesPerClient)
+        if (IsDataPacketQueueFull)
         {
             if (_serverOptions.PendingMessagesOverflowStrategy == MqttPendingMessagesOverflowStrategy.DropNewMessage)
             {

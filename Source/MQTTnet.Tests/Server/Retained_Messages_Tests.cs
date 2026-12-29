@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
+using System.Text;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
@@ -181,6 +182,99 @@ public class Retained_Messages_Tests : BaseTestClass
         await MediumTestDelay();
 
         messageHandler.AssertReceivedCountEquals(1);
+    }
+
+    [TestMethod]
+    public async Task Replace_Retained_Message_When_Only_Properties_Change()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer();
+
+        var c1 = await testEnvironment.ConnectClient();
+        await c1.PublishAsync(CreateMessage("1"));
+        await c1.PublishAsync(CreateMessage("2"));
+
+        var c2 = await testEnvironment.ConnectClient();
+        var messageHandler = testEnvironment.CreateApplicationMessageHandler(c2);
+        await c2.SubscribeAsync("retained");
+
+        await MediumTestDelay();
+
+        messageHandler.AssertReceivedCountEquals(1);
+        var message = messageHandler.ReceivedEventArgs[0].ApplicationMessage;
+        Assert.AreEqual("type/2", message.ContentType);
+        Assert.AreEqual("response/2", message.ResponseTopic);
+        CollectionAssert.AreEqual("2"u8.ToArray(), message.CorrelationData);
+        Assert.HasCount(1, message.UserProperties);
+        Assert.AreEqual("2", message.UserProperties[0].ReadValueAsString());
+
+        static MqttApplicationMessage CreateMessage(string version)
+        {
+            return new MqttApplicationMessageBuilder().WithTopic("retained")
+                .WithPayload("same payload")
+                .WithRetainFlag()
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithContentType($"type/{version}")
+                .WithResponseTopic($"response/{version}")
+                .WithCorrelationData(Encoding.UTF8.GetBytes(version))
+                .WithUserProperty("version", Encoding.UTF8.GetBytes(version))
+                .Build();
+        }
+    }
+
+    [TestMethod]
+    public async Task Report_Changed_Retained_Message_Only_When_Something_Changed()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        var server = await testEnvironment.StartServer();
+
+        var storedVersions = new List<string>();
+        server.RetainedMessageChangedAsync += e =>
+        {
+            storedVersions.Add(e.StoredRetainedMessages.Single().UserProperties[0].ReadValueAsString());
+            return Task.CompletedTask;
+        };
+
+        var c1 = await testEnvironment.ConnectClient();
+        foreach (var version in new[] { "1", "1", "2", "2" })
+        {
+            await c1.PublishAsync(
+                new MqttApplicationMessageBuilder().WithTopic("retained")
+                    .WithPayload("same payload")
+                    .WithRetainFlag()
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                    .WithUserProperty("version", Encoding.UTF8.GetBytes(version))
+                    .Build());
+        }
+
+        Assert.AreEqual("1,2", string.Join(",", storedVersions));
+    }
+
+    [TestMethod]
+    public async Task Deliver_Retained_Message_With_QoS_0_After_It_Was_Sent_Again_With_Dup_Flag()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer();
+
+        var message = new MqttApplicationMessageBuilder().WithTopic("retained")
+            .WithPayload("1")
+            .WithRetainFlag()
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        var c1 = await testEnvironment.ConnectClient();
+        await c1.PublishAsync(message);
+        message.Dup = true;
+        await c1.PublishAsync(message);
+
+        var c2 = await testEnvironment.ConnectClient();
+        var messageHandler = testEnvironment.CreateApplicationMessageHandler(c2);
+        await c2.SubscribeAsync("retained");
+
+        await MediumTestDelay();
+
+        messageHandler.AssertReceivedCountEquals(1);
+        Assert.IsFalse(messageHandler.ReceivedEventArgs[0].ApplicationMessage.Dup);
     }
 
     [TestMethod]

@@ -4,6 +4,7 @@
 
 using MQTTnet.Diagnostics.Logger;
 using MQTTnet.Internal;
+using MQTTnet.Packets;
 
 namespace MQTTnet.Server.Internal;
 
@@ -111,19 +112,9 @@ public sealed class MqttRetainedMessagesManager : IDisposable
                 }
                 else
                 {
-                    if (!_messages.TryGetValue(applicationMessage.Topic, out var existingMessage))
-                    {
-                        _messages[applicationMessage.Topic] = applicationMessage;
-                        saveIsRequired = true;
-                    }
-                    else
-                    {
-                        if (existingMessage.QualityOfServiceLevel != applicationMessage.QualityOfServiceLevel || !MqttMemoryHelper.SequenceEqual(existingMessage.Payload, payload))
-                        {
-                            _messages[applicationMessage.Topic] = applicationMessage;
-                            saveIsRequired = true;
-                        }
-                    }
+                    // Saving is only skipped when nothing has changed. The message itself is always replaced [MQTT-3.3.1-5].
+                    saveIsRequired = !_messages.TryGetValue(applicationMessage.Topic, out var existingMessage) || !AreEqual(existingMessage, applicationMessage);
+                    _messages[applicationMessage.Topic] = applicationMessage;
 
                     _logger.Verbose("Client '{0}' set retained message for topic '{1}'.", clientId, applicationMessage.Topic);
                 }
@@ -150,5 +141,17 @@ public sealed class MqttRetainedMessagesManager : IDisposable
         {
             _logger.Error(exception, "Unhandled exception while handling retained messages.");
         }
+    }
+
+    static bool AreEqual(MqttApplicationMessage left, MqttApplicationMessage right)
+    {
+        return left.QualityOfServiceLevel == right.QualityOfServiceLevel &&
+               left.PayloadFormatIndicator == right.PayloadFormatIndicator &&
+               left.MessageExpiryInterval == right.MessageExpiryInterval &&
+               string.Equals(left.ContentType, right.ContentType, StringComparison.Ordinal) &&
+               string.Equals(left.ResponseTopic, right.ResponseTopic, StringComparison.Ordinal) &&
+               left.CorrelationData.AsSpan().SequenceEqual(right.CorrelationData) &&
+               MqttMemoryHelper.SequenceEqual(left.Payload, right.Payload) &&
+               (left.UserProperties ?? Enumerable.Empty<MqttUserProperty>()).SequenceEqual(right.UserProperties ?? Enumerable.Empty<MqttUserProperty>());
     }
 }

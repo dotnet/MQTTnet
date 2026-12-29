@@ -150,6 +150,7 @@ public sealed class MqttRetainedMessagesManager : IDisposable
                left.MessageExpiryInterval == right.MessageExpiryInterval &&
                string.Equals(left.ContentType, right.ContentType, StringComparison.Ordinal) &&
                string.Equals(left.ResponseTopic, right.ResponseTopic, StringComparison.Ordinal) &&
+               (left.CorrelationData == null) == (right.CorrelationData == null) && // Absent and empty are different on the wire.
                left.CorrelationData.AsSpan().SequenceEqual(right.CorrelationData) &&
                MqttMemoryHelper.SequenceEqual(left.Payload, right.Payload) &&
                (left.UserProperties ?? Enumerable.Empty<MqttUserProperty>()).SequenceEqual(right.UserProperties ?? Enumerable.Empty<MqttUserProperty>());

@@ -251,6 +251,34 @@ public class Retained_Messages_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Report_Changed_Retained_Message_When_Empty_Correlation_Data_Is_Added_Or_Removed()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        var server = await testEnvironment.StartServer();
+
+        var storedCorrelationData = new List<string>();
+        server.RetainedMessageChangedAsync += e =>
+        {
+            storedCorrelationData.Add(e.StoredRetainedMessages.Single().CorrelationData == null ? "absent" : "empty");
+            return Task.CompletedTask;
+        };
+
+        var c1 = await testEnvironment.ConnectClient();
+        foreach (var correlationData in new byte[][] { null, null, [], [], null })
+        {
+            await c1.PublishAsync(
+                new MqttApplicationMessageBuilder().WithTopic("retained")
+                    .WithPayload("same payload")
+                    .WithRetainFlag()
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                    .WithCorrelationData(correlationData)
+                    .Build());
+        }
+
+        Assert.AreEqual("absent,empty,absent", string.Join(",", storedCorrelationData));
+    }
+
+    [TestMethod]
     public async Task Deliver_Retained_Message_With_QoS_0_After_It_Was_Sent_Again_With_Dup_Flag()
     {
         using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);

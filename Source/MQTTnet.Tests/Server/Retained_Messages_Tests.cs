@@ -223,31 +223,68 @@ public class Retained_Messages_Tests : BaseTestClass
     }
 
     [TestMethod]
-    public async Task Report_Changed_Retained_Message_Only_When_Something_Changed()
+    [DataRow(nameof(MqttApplicationMessage.ContentType))]
+    [DataRow(nameof(MqttApplicationMessage.CorrelationData))]
+    [DataRow(nameof(MqttApplicationMessage.MessageExpiryInterval))]
+    [DataRow(nameof(MqttApplicationMessage.Payload))]
+    [DataRow(nameof(MqttApplicationMessage.PayloadFormatIndicator))]
+    [DataRow(nameof(MqttApplicationMessage.QualityOfServiceLevel))]
+    [DataRow(nameof(MqttApplicationMessage.ResponseTopic))]
+    [DataRow(nameof(MqttApplicationMessage.UserProperties))]
+    public async Task Report_Changed_Retained_Message_Only_When_Something_Changed(string changedProperty)
     {
         using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
         var server = await testEnvironment.StartServer();
 
-        var storedVersions = new List<string>();
+        var storedMessages = new List<string>();
         server.RetainedMessageChangedAsync += e =>
         {
-            storedVersions.Add(e.StoredRetainedMessages.Single().UserProperties[0].ReadValueAsString());
+            storedMessages.Add(Describe(e.StoredRetainedMessages.Single()));
             return Task.CompletedTask;
         };
 
         var c1 = await testEnvironment.ConnectClient();
         foreach (var version in new[] { "1", "1", "2", "2" })
         {
-            await c1.PublishAsync(
-                new MqttApplicationMessageBuilder().WithTopic("retained")
-                    .WithPayload("same payload")
-                    .WithRetainFlag()
-                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
-                    .WithUserProperty("version", Encoding.UTF8.GetBytes(version))
-                    .Build());
+            await c1.PublishAsync(CreateMessage(version));
         }
 
-        Assert.AreEqual("1,2", string.Join(",", storedVersions));
+        CollectionAssert.AreEqual(new[] { Describe(CreateMessage("1")), Describe(CreateMessage("2")) }, storedMessages);
+
+        MqttApplicationMessage CreateMessage(string version)
+        {
+            return new MqttApplicationMessageBuilder().WithTopic("retained")
+                .WithRetainFlag()
+                .WithContentType($"type/{VersionOf(nameof(MqttApplicationMessage.ContentType))}")
+                .WithCorrelationData(Encoding.UTF8.GetBytes(VersionOf(nameof(MqttApplicationMessage.CorrelationData))))
+                .WithMessageExpiryInterval(VersionOf(nameof(MqttApplicationMessage.MessageExpiryInterval)) == "1" ? 100U : 200U)
+                .WithPayload($"payload/{VersionOf(nameof(MqttApplicationMessage.Payload))}")
+                .WithPayloadFormatIndicator(VersionOf(nameof(MqttApplicationMessage.PayloadFormatIndicator)) == "1" ? MqttPayloadFormatIndicator.Unspecified : MqttPayloadFormatIndicator.CharacterData)
+                .WithQualityOfServiceLevel(VersionOf(nameof(MqttApplicationMessage.QualityOfServiceLevel)) == "1" ? MqttQualityOfServiceLevel.AtLeastOnce : MqttQualityOfServiceLevel.ExactlyOnce)
+                .WithResponseTopic($"response/{VersionOf(nameof(MqttApplicationMessage.ResponseTopic))}")
+                .WithUserProperty("version", Encoding.UTF8.GetBytes(VersionOf(nameof(MqttApplicationMessage.UserProperties))))
+                .Build();
+
+            // Only one property is different in the second version.
+            string VersionOf(string property)
+            {
+                return property == changedProperty ? version : "1";
+            }
+        }
+
+        static string Describe(MqttApplicationMessage message)
+        {
+            return string.Join(
+                ", ",
+                message.ContentType,
+                Encoding.UTF8.GetString(message.CorrelationData),
+                message.MessageExpiryInterval,
+                message.ConvertPayloadToString(),
+                message.PayloadFormatIndicator,
+                message.QualityOfServiceLevel,
+                message.ResponseTopic,
+                message.UserProperties.Single().ReadValueAsString());
+        }
     }
 
     [TestMethod]

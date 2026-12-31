@@ -80,7 +80,7 @@ public sealed class MqttServerKeepAliveMonitor
         }
     }
 
-    void TryProcessClient(MqttConnectedClient connection, DateTime now)
+    void TryProcessClient(MqttConnectedClient connection, long now)
     {
         try
         {
@@ -101,7 +101,7 @@ public sealed class MqttServerKeepAliveMonitor
             // If the client sends 1 sec. the server will allow up to 1.5 seconds.
             var maxSecondsWithoutPacket = connection.ConnectPacket.KeepAlivePeriod * 1.5D;
 
-            var secondsWithoutPackage = (now - connection.Statistics.LastPacketSentTimestamp).TotalSeconds;
+            var secondsWithoutPackage = (now - connection.Statistics.LastPacketSentTickCount) / 1000D;
             if (secondsWithoutPackage < maxSecondsWithoutPacket)
             {
                 // A packet was received before the timeout is affected.
@@ -125,7 +125,8 @@ public sealed class MqttServerKeepAliveMonitor
 
     void TryProcessClients()
     {
-        var now = DateTime.UtcNow;
+        // Use a monotonic clock so that changes of the system time don't affect the keep alive.
+        var now = Environment.TickCount64;
         foreach (var client in _sessionsManager.GetClients())
         {
             TryProcessClient(client, now);

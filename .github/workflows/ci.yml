@@ -1,132 +1,389 @@
 name: CI
 
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      test_signing:
+        description: "Run release build and signing dry-run (does not publish to NuGet.org or MyGet)"
+        type: boolean
+        default: false
+
+permissions: {}
 
 env:
-  VERSION: "5.2.1.${{github.run_number}}"
+  VERSION: "5.2.1.${{ github.run_number }}"
   PACKAGE_SUFFIX: ""
 
 jobs:
   build:
-
+    if: ${{ !(github.repository == 'dotnet/MQTTnet' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.test_signing))) }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             8.0.x
             10.0.x
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Load strong name certificate
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-        run: |
-          echo "$SNC_BASE64" | base64 --decode > "${{ github.workspace }}/certificate.snk"
+      - name: Build packages (unsigned)
         shell: bash
-        env:
-          SNC_BASE64: ${{ secrets.SNC_BASE64 }}
+        run: |
+          set -euo pipefail
+          dotnet build MQTTnet.slnx \
+            --configuration Release \
+            "/p:FileVersion=${VERSION}" \
+            "/p:AssemblyVersion=${VERSION}" \
+            "/p:PackageVersion=${VERSION}${PACKAGE_SUFFIX}"
 
-      - name: Build package (signed)
-        if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-        run: dotnet build MQTTnet.slnx --configuration Release /p:FileVersion=${{ env.VERSION }} /p:AssemblyVersion=${{ env.VERSION }} /p:PackageVersion=${{ env.VERSION }}${{ env.PACKAGE_SUFFIX }} /p:SignAssembly=true /p:AssemblyOriginatorKeyFile=${{ github.workspace }}/certificate.snk
+      - name: Stage official NuGet packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
 
-      - name: Build package (unsigned)
-        if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
-        run: dotnet build MQTTnet.slnx --configuration Release /p:FileVersion=${{ env.VERSION }} /p:AssemblyVersion=${{ env.VERSION }} /p:PackageVersion=${{ env.VERSION }}${{ env.PACKAGE_SUFFIX }}
+          stage_dir="${GITHUB_WORKSPACE}/artifacts/nugets"
+          rm -rf "${stage_dir}"
+          mkdir -p "${stage_dir}"
 
-      - name: Upload nuget packages
-        uses: actions/upload-artifact@v4
+          packages=(
+            "MQTTnet:MQTTnet"
+            "MQTTnet.AspnetCore:MQTTnet.AspNetCore"
+            "MQTTnet.Extensions.Rpc:MQTTnet.Extensions.Rpc"
+            "MQTTnet.Extensions.Socks5:MQTTnet.Extensions.Socks5"
+            "MQTTnet.Extensions.TopicTemplate:MQTTnet.Extensions.TopicTemplate"
+            "MQTTnet.Server:MQTTnet.Server"
+          )
+
+          for entry in "${packages[@]}"; do
+            dir="${entry%%:*}"
+            id="${entry##*:}"
+
+            nupkgs=("Source/${dir}/bin/Release/${id}."[0-9]*.nupkg)
+            snupkgs=("Source/${dir}/bin/Release/${id}."[0-9]*.snupkg)
+
+            if [[ "${#nupkgs[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly 1 .nupkg for ${id} in Source/${dir}/bin/Release, found ${#nupkgs[@]}"
+              exit 1
+            fi
+
+            if [[ "${#snupkgs[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly 1 .snupkg for ${id} in Source/${dir}/bin/Release, found ${#snupkgs[@]}"
+              exit 1
+            fi
+
+            cp "${nupkgs[0]}" "${snupkgs[0]}" "${stage_dir}/"
+          done
+
+          ls -la "${stage_dir}"
+
+      - name: Upload NuGet packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nugets
           path: |
-            ${{ github.workspace }}/Source/**/*.nupkg
-            ${{ github.workspace }}/Source/**/*.snupkg
+            artifacts/nugets/*.nupkg
+            artifacts/nugets/*.snupkg
+          if-no-files-found: error
 
   test:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
 
     steps:
       - name: Setup .NET SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: |
             8.0.x
             10.0.x
 
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - name: Execute tests
+      - name: Execute MQTTnet tests
+        shell: bash
         run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
 
-  sign:
-    needs: build
-    runs-on: windows-latest # Code signing must run on a Windows agent for Authenticode signing (dll/exe)
-    if: github.repository == 'dotnet/MQTTnet' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+      - name: Execute Socks5 extension tests
+        shell: bash
+        run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
+
+  publish-myget:
+    if: ${{ github.repository == 'dotnet/MQTTnet' && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
+    needs: [build, test]
+    runs-on: ubuntu-latest
+    environment: myget
+    permissions: {}
+
     steps:
-      - name: Download nuget packages
-        uses: actions/download-artifact@v4
+      - name: Download unsigned NuGet packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: nugets
           path: nugets
 
-      - name: Install sign CLI tool
-        run: dotnet tool install --tool-path . sign --version 0.9.1-beta.25379.1
+      - name: Publish MyGet packages
+        shell: bash
+        env:
+          MYGET_API_KEY: ${{ secrets.MYGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
 
-      - name: Sign nugets
+          if [[ -z "${MYGET_API_KEY}" ]]; then
+            echo "::error::MYGET_API_KEY secret is not configured in the 'myget' environment."
+            exit 1
+          fi
+
+          expected_ids=(
+            "MQTTnet"
+            "MQTTnet.AspNetCore"
+            "MQTTnet.Extensions.Rpc"
+            "MQTTnet.Extensions.Socks5"
+            "MQTTnet.Extensions.TopicTemplate"
+            "MQTTnet.Server"
+          )
+
+          all_nupkgs=("${GITHUB_WORKSPACE}/nugets/"*.nupkg)
+          if [[ "${#all_nupkgs[@]}" -ne "${#expected_ids[@]}" ]]; then
+            echo "::error::Expected ${#expected_ids[@]} .nupkg files, found ${#all_nupkgs[@]}"
+            exit 1
+          fi
+
+          for id in "${expected_ids[@]}"; do
+            matches=("${GITHUB_WORKSPACE}/nugets/${id}."[0-9]*.nupkg)
+            if [[ "${#matches[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly 1 .nupkg for ${id}, found ${#matches[@]}"
+              exit 1
+            fi
+            dotnet nuget push "${matches[0]}" \
+              --api-key "${MYGET_API_KEY}" \
+              --source "https://www.myget.org/F/mqttnet/api/v3/index.json" \
+              --skip-duplicate
+          done
+
+  release-build-and-sign:
+    if: ${{ github.repository == 'dotnet/MQTTnet' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.test_signing)) }}
+    needs: [test]
+    runs-on: windows-latest # Code signing must run on a Windows agent for Authenticode signing (dll/exe)
+    environment: signing
+    permissions:
+      contents: read
+
+    steps:
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build packages (strong-named)
         shell: pwsh
-        run: >
-          ./sign code azure-key-vault `
-          "**/*.nupkg" `
-          --base-directory "${{ github.workspace }}\nugets" `
-          --publisher-name "MQTTnet" `
-          --description "MQTTnet" `
-          --description-url "https://github.com/dotnet/MQTTnet" `
-          --azure-key-vault-tenant-id "${{ secrets.AZURE_TENANT_ID }}" `
-          --azure-key-vault-client-id "${{ secrets.AZURE_CLIENT_ID }}" `
-          --azure-key-vault-client-secret "${{ secrets.AZURE_CLIENT_SECRET }}" `
-          --azure-key-vault-certificate "${{ secrets.KEY_VAULT_CERTIFICATE_ID }}" `
-          --azure-key-vault-url "${{ secrets.KEY_VAULT_URL }}"
+        env:
+          SNC_BASE64: ${{ secrets.SNC_BASE64 }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
 
-      - name: Upload signed nuget packages
-        uses: actions/upload-artifact@v4
+          if ([string]::IsNullOrWhiteSpace($env:SNC_BASE64)) {
+            throw "SNC_BASE64 secret is not configured in the 'signing' environment."
+          }
+
+          $snkPath = Join-Path $env:RUNNER_TEMP "certificate.snk"
+          try {
+            [System.IO.File]::WriteAllBytes($snkPath, [System.Convert]::FromBase64String($env:SNC_BASE64))
+            dotnet build MQTTnet.slnx `
+              --configuration Release `
+              "/p:FileVersion=$($env:VERSION)" `
+              "/p:AssemblyVersion=$($env:VERSION)" `
+              "/p:PackageVersion=$($env:VERSION)$($env:PACKAGE_SUFFIX)" `
+              "/p:SignAssembly=true" `
+              "/p:AssemblyOriginatorKeyFile=$snkPath"
+          }
+          finally {
+            Remove-Item -Path $snkPath -Force -ErrorAction SilentlyContinue
+          }
+
+      - name: Stage official NuGet packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+
+          $stageDir = Join-Path $env:GITHUB_WORKSPACE "artifacts\nugets"
+          if (Test-Path $stageDir) {
+            Remove-Item -Path $stageDir -Recurse -Force
+          }
+          New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
+
+          $packages = @(
+            @{ Dir = "MQTTnet"; Id = "MQTTnet" },
+            @{ Dir = "MQTTnet.AspnetCore"; Id = "MQTTnet.AspNetCore" },
+            @{ Dir = "MQTTnet.Extensions.Rpc"; Id = "MQTTnet.Extensions.Rpc" },
+            @{ Dir = "MQTTnet.Extensions.Socks5"; Id = "MQTTnet.Extensions.Socks5" },
+            @{ Dir = "MQTTnet.Extensions.TopicTemplate"; Id = "MQTTnet.Extensions.TopicTemplate" },
+            @{ Dir = "MQTTnet.Server"; Id = "MQTTnet.Server" }
+          )
+
+          foreach ($pkg in $packages) {
+            $releaseDir = Join-Path $env:GITHUB_WORKSPACE "Source\$($pkg.Dir)\bin\Release"
+            $nupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$($pkg.Id).*.nupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($pkg.Id))\.\d" })
+            $snupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$($pkg.Id).*.snupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($pkg.Id))\.\d" })
+
+            if ($nupkgs.Count -ne 1) {
+              throw "Expected exactly 1 .nupkg for $($pkg.Id) in $releaseDir, found $($nupkgs.Count)."
+            }
+            if ($snupkgs.Count -ne 1) {
+              throw "Expected exactly 1 .snupkg for $($pkg.Id) in $releaseDir, found $($snupkgs.Count)."
+            }
+
+            Copy-Item -Path $nupkgs[0].FullName -Destination $stageDir
+            Copy-Item -Path $snupkgs[0].FullName -Destination $stageDir
+          }
+
+          Get-ChildItem -Path $stageDir
+
+      - name: Install sign CLI tool
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+          $toolDir = Join-Path $env:RUNNER_TEMP "sign-tool"
+          dotnet tool install `
+            --tool-path $toolDir `
+            sign `
+            --version 0.9.1-beta.25379.1 `
+            --source https://api.nuget.org/v3/index.json
+
+      - name: Sign NuGet packages
+        shell: pwsh
+        env:
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
+          KEY_VAULT_CERTIFICATE_ID: ${{ secrets.KEY_VAULT_CERTIFICATE_ID }}
+          KEY_VAULT_URL: ${{ secrets.KEY_VAULT_URL }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          foreach ($varName in @("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "KEY_VAULT_CERTIFICATE_ID", "KEY_VAULT_URL")) {
+            if ([string]::IsNullOrWhiteSpace((Get-Item "Env:$varName").Value)) {
+              throw "Required secret '$varName' is not configured in the 'signing' environment."
+            }
+          }
+
+          $signExe = Join-Path $env:RUNNER_TEMP "sign-tool\sign.exe"
+          $stageDir = Join-Path $env:GITHUB_WORKSPACE "artifacts\nugets"
+
+          & $signExe code azure-key-vault `
+            "*.nupkg" `
+            --base-directory $stageDir `
+            --publisher-name "MQTTnet" `
+            --description "MQTTnet" `
+            --description-url "https://github.com/dotnet/MQTTnet" `
+            --azure-key-vault-tenant-id $env:AZURE_TENANT_ID `
+            --azure-key-vault-client-id $env:AZURE_CLIENT_ID `
+            --azure-key-vault-client-secret $env:AZURE_CLIENT_SECRET `
+            --azure-key-vault-certificate $env:KEY_VAULT_CERTIFICATE_ID `
+            --azure-key-vault-url $env:KEY_VAULT_URL
+
+      - name: Verify signed NuGet packages
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $PSNativeCommandUseErrorActionPreference = $true
+
+          $stageDir = Join-Path $env:GITHUB_WORKSPACE "artifacts\nugets"
+          $nupkgs = @(Get-ChildItem -Path $stageDir -Filter "*.nupkg")
+          if ($nupkgs.Count -ne 6) {
+            throw "Expected 6 signed .nupkg files, found $($nupkgs.Count)."
+          }
+
+          foreach ($pkg in $nupkgs) {
+            Write-Host "Verifying signature for $($pkg.Name)..."
+            dotnet nuget verify --all $pkg.FullName
+          }
+
+      - name: Upload signed NuGet packages
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: signed-nugets
           path: |
-            ${{ github.workspace }}\nugets\**\*.nupkg
-            ${{ github.workspace }}\nugets\**\*.snupkg
-
-  publish-myget:
-    if: ${{ github.event_name == 'push' }}
-    needs: sign
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Download signed nuget packages
-        uses: actions/download-artifact@v4
-        with:
-          name: signed-nugets
-          path: nugets
-
-      - name: Publish myget.com nugets
-        run: dotnet nuget push ${{ github.workspace }}/nugets/**/*.nupkg -k ${{ secrets.MYGET_API_KEY }} -s https://www.myget.org/F/mqttnet/api/v3/index.json --skip-duplicate
+            artifacts/nugets/*.nupkg
+            artifacts/nugets/*.snupkg
+          if-no-files-found: error
 
   publish-nuget:
     # Tag schema is 'v5.1.0-rc' etc.
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [sign, test]
+    if: ${{ github.repository == 'dotnet/MQTTnet' && startsWith(github.ref, 'refs/tags/v') }}
+    needs: [release-build-and-sign]
     runs-on: ubuntu-latest
+    environment: nuget
+    permissions: {}
 
     steps:
-      - name: Download signed nuget packages
-        uses: actions/download-artifact@v4
+      - name: Download signed NuGet packages
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: signed-nugets
           path: nugets
 
-      - name: Publish nuget.org nugets
-        run: dotnet nuget push ${{ github.workspace }}/nugets/**/*.nupkg -k ${{ secrets.NUGET_API_KEY }} -s https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Publish NuGet.org packages
+        shell: bash
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+
+          if [[ -z "${NUGET_API_KEY}" ]]; then
+            echo "::error::NUGET_API_KEY secret is not configured in the 'nuget' environment."
+            exit 1
+          fi
+
+          expected_ids=(
+            "MQTTnet"
+            "MQTTnet.AspNetCore"
+            "MQTTnet.Extensions.Rpc"
+            "MQTTnet.Extensions.Socks5"
+            "MQTTnet.Extensions.TopicTemplate"
+            "MQTTnet.Server"
+          )
+
+          all_nupkgs=("${GITHUB_WORKSPACE}/nugets/"*.nupkg)
+          if [[ "${#all_nupkgs[@]}" -ne "${#expected_ids[@]}" ]]; then
+            echo "::error::Expected ${#expected_ids[@]} .nupkg files, found ${#all_nupkgs[@]}"
+            exit 1
+          fi
+
+          for id in "${expected_ids[@]}"; do
+            matches=("${GITHUB_WORKSPACE}/nugets/${id}."[0-9]*.nupkg)
+            if [[ "${#matches[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly 1 .nupkg for ${id}, found ${#matches[@]}"
+              exit 1
+            fi
+            dotnet nuget push "${matches[0]}" \
+              --api-key "${NUGET_API_KEY}" \
+              --source "https://api.nuget.org/v3/index.json" \
+              --skip-duplicate
+          done

@@ -16,9 +16,9 @@
 
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <Description>MQTTnet is a high performance .NET library for MQTT based communication. It provides a MQTT client and a MQTT server (broker) and supports v3.1.0, v3.1.1 and v5.0.0 of the MQTT protocol.</Description>
+        <Description>High-performance .NET MQTT client library supporting MQTT 3.1.0, 3.1.1, and 5.0 over TCP, TLS/mTLS, and WebSockets. Zero external dependencies, NativeAOT compatible, for .NET 8 and .NET 10.</Description>
         <PackageId>MQTTnet</PackageId>
-        <PackageTags>MQTT Message Queue Telemetry Transport MQTTClient MQTTServer Server MQTTBroker Broker NETStandard IoT InternetOfThings Messaging Hardware Arduino Sensor Actuator M2M ESP Smart Home Cities Automation Xamarin Blazor</PackageTags>
+        <PackageTags>MQTT MQTT5 MQTTClient Client DotNet CSharp IoT IIoT Messaging PubSub WebSockets TLS TCP NativeAOT AOT Telemetry M2M SmartHome Blazor</PackageTags>
     </PropertyGroup>
 
     <PropertyGroup Condition="'$(Configuration)'=='Debug'">

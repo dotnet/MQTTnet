@@ -6,13 +6,10 @@
         <IsAotCompatible>true</IsAotCompatible>
 
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-        <Description>
-           Provides mqtt topic templating logic to support dispatch,
-           routing and similar functionality based on the well known moustache syntax (AsyncAPI compatible).
-        </Description>
-		<PackageReadmeFile>README.md</PackageReadmeFile>
+        <Description>Type-safe MQTT topic templates for routing, parameter extraction, and topic filter generation using AsyncAPI-compatible mustache syntax for MQTTnet.</Description>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
         <PackageId>MQTTnet.Extensions.TopicTemplate</PackageId>
-        <PackageTags>MQTT Message Queue Telemetry MQTTClient Messaging Routing AsyncAPI Template</PackageTags>
+        <PackageTags>MQTT MQTT5 MQTTClient TopicTemplate Routing Dispatch AsyncAPI Mustache DotNet CSharp Messaging IoT NativeAOT</PackageTags>
         <PackageReleaseNotes>For release notes please go to MQTTnet release notes (https://www.nuget.org/packages/MQTTnet/).</PackageReleaseNotes>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
 

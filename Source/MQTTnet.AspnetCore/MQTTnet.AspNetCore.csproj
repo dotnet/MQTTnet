@@ -6,9 +6,9 @@
         <IsAotCompatible>true</IsAotCompatible>
 
         <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
-        <Description>MQTTnet is a high performance .NET library for MQTT based communication. It provides a MQTT client and a MQTT server (broker) and supports v3.1.0, v3.1.1 and v5.0.0 of the MQTT protocol.</Description>
+        <Description>ASP.NET Core integration for hosting the MQTTnet broker (server) via Kestrel TCP endpoints and MQTT over WebSockets, including PROXY protocol support and NativeAOT compatibility.</Description>
         <PackageId>MQTTnet.AspNetCore</PackageId>
-        <PackageTags>MQTT Message Queue Telemetry Transport MQTTClient MQTTServer Server MQTTBroker Broker NETStandard IoT InternetOfThings Messaging Hardware Arduino Sensor Actuator M2M ESP Smart Home Cities Automation Xamarin Blazor</PackageTags>
+        <PackageTags>MQTT MQTT5 MQTTServer MQTTBroker AspNetCore Kestrel WebSockets DotNet CSharp IoT IIoT Messaging PubSub NativeAOT ProxyProtocol</PackageTags>
         <PackageReleaseNotes>For release notes please go to MQTTnet release notes (https://www.nuget.org/packages/MQTTnet/).</PackageReleaseNotes>
 
         <GenerateDocumentationFile>true</GenerateDocumentationFile>

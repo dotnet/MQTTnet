@@ -1,4 +1,4 @@
-# MQTTNet.Extensions.TopicTemplate
+# MQTTnet.Extensions.TopicTemplate
 
 Provides mqtt topic templating logic to support dispatch, routing and
 similar functionality based on the well known moustache syntax, aka
@@ -13,7 +13,7 @@ for topic generation, routing and dispatch.
 
 ## How it works
 
-The package lets you write MQTTNet code like:
+The package lets you write MQTTnet code like:
 ```csharp
 var template = new MqttTopicTemplate("App/v1/{sender}/message");
 
@@ -64,7 +64,7 @@ messages based on topic content.
 - Match topics and extract the values of their parameters
 - Translate between topic templates to ease dynamic routing
 - Derive a canonical topic filter from a bunch of templates
-- Integrates with MQTTNet message, subscription and filter builders
+- Integrates with MQTTnet message, subscription and filter builders
 - Extension method friendly (sealed class with one public ctor)
 
 ## Additional documentation

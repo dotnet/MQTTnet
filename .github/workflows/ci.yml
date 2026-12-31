@@ -2,6 +2,11 @@ name: CI
 
 on:
   push:
+    branches:
+      - master
+      - "release/*"
+    tags:
+      - "v*"
   pull_request:
   workflow_dispatch:
     inputs:
@@ -10,11 +15,73 @@ on:
         type: boolean
         default: false
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions: {}
 
+env:
+  OFFICIAL_PACKAGES: |
+    MQTTnet:MQTTnet
+    MQTTnet.AspnetCore:MQTTnet.AspNetCore
+    MQTTnet.Extensions.Rpc:MQTTnet.Extensions.Rpc
+    MQTTnet.Extensions.Socks5:MQTTnet.Extensions.Socks5
+    MQTTnet.Extensions.TopicTemplate:MQTTnet.Extensions.TopicTemplate
+    MQTTnet.Server:MQTTnet.Server
+
 jobs:
+  resolve-version:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      numeric_version: ${{ steps.version.outputs.numeric_version }}
+      package_version: ${{ steps.version.outputs.package_version }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Resolve and validate version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          raw_version="$(tr -d '\r' < Source/version.txt)"
+          raw_version="${raw_version#"${raw_version%%[![:space:]]*}"}"
+          raw_version="${raw_version%"${raw_version##*[![:space:]]}"}"
+
+          if [[ ! "${raw_version}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in Source/version.txt: '${raw_version}'. Expected '<major>.<minor>.<patch>' with optional '-<prerelease>' suffix."
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            expected_tag="v${raw_version}"
+            if [[ "${GITHUB_REF_NAME}" != "${expected_tag}" ]]; then
+              echo "::error::Tag '${GITHUB_REF_NAME}' does not match Source/version.txt ('${raw_version}', expected tag '${expected_tag}')."
+              exit 1
+            fi
+          fi
+
+          base_version="${BASH_REMATCH[1]}"
+          suffix="${BASH_REMATCH[2]}"
+          numeric_version="${base_version}.${GITHUB_RUN_NUMBER}"
+          package_version="${numeric_version}${suffix}"
+
+          echo "Resolved versions: AssemblyVersion/FileVersion=${numeric_version}, PackageVersion=${package_version}"
+          {
+            echo "numeric_version=${numeric_version}"
+            echo "package_version=${package_version}"
+          } >> "${GITHUB_OUTPUT}"
+
   build:
     if: ${{ !(github.repository == 'dotnet/MQTTnet' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.test_signing))) }}
+    needs: [resolve-version]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,29 +101,16 @@ jobs:
 
       - name: Build packages (unsigned)
         shell: bash
+        env:
+          NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
         run: |
           set -euo pipefail
-
-          raw_version="$(tr -d '\r' < Source/version.txt)"
-          raw_version="${raw_version#"${raw_version%%[![:space:]]*}"}"
-          raw_version="${raw_version%"${raw_version##*[![:space:]]}"}"
-          if [[ ! "${raw_version}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
-            echo "::error::Invalid version in Source/version.txt: '${raw_version}'. Expected '<major>.<minor>.<patch>' with optional '-<prerelease>' suffix."
-            exit 1
-          fi
-
-          base_version="${BASH_REMATCH[1]}"
-          suffix="${BASH_REMATCH[2]}"
-          numeric_version="${base_version}.${GITHUB_RUN_NUMBER}"
-          package_version="${numeric_version}${suffix}"
-
-          echo "Resolved versions: AssemblyVersion/FileVersion=${numeric_version}, PackageVersion=${package_version}"
-
           dotnet build MQTTnet.slnx \
             --configuration Release \
-            "/p:FileVersion=${numeric_version}" \
-            "/p:AssemblyVersion=${numeric_version}" \
-            "/p:PackageVersion=${package_version}"
+            "/p:FileVersion=${NUMERIC_VERSION}" \
+            "/p:AssemblyVersion=${NUMERIC_VERSION}" \
+            "/p:PackageVersion=${PACKAGE_VERSION}"
 
       - name: Stage official NuGet packages
         shell: bash
@@ -68,18 +122,9 @@ jobs:
           rm -rf "${stage_dir}"
           mkdir -p "${stage_dir}"
 
-          packages=(
-            "MQTTnet:MQTTnet"
-            "MQTTnet.AspnetCore:MQTTnet.AspNetCore"
-            "MQTTnet.Extensions.Rpc:MQTTnet.Extensions.Rpc"
-            "MQTTnet.Extensions.Socks5:MQTTnet.Extensions.Socks5"
-            "MQTTnet.Extensions.TopicTemplate:MQTTnet.Extensions.TopicTemplate"
-            "MQTTnet.Server:MQTTnet.Server"
-          )
-
-          for entry in "${packages[@]}"; do
-            dir="${entry%%:*}"
-            id="${entry##*:}"
+          staged_count=0
+          while IFS=: read -r dir id; do
+            [[ -z "${dir}" ]] && continue
 
             nupkgs=("Source/${dir}/bin/Release/${id}."[0-9]*.nupkg)
             snupkgs=("Source/${dir}/bin/Release/${id}."[0-9]*.snupkg)
@@ -95,7 +140,13 @@ jobs:
             fi
 
             cp "${nupkgs[0]}" "${snupkgs[0]}" "${stage_dir}/"
-          done
+            staged_count=$((staged_count + 1))
+          done <<< "${OFFICIAL_PACKAGES}"
+
+          if [[ "${staged_count}" -eq 0 ]]; then
+            echo "::error::No official packages were staged."
+            exit 1
+          fi
 
           ls -la "${stage_dir}"
 
@@ -109,7 +160,13 @@ jobs:
           if-no-files-found: error
 
   test:
-    runs-on: ubuntu-latest
+    needs: [resolve-version]
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        framework: [net8.0, net10.0]
+    runs-on: ${{ matrix.os }}
     permissions:
       contents: read
 
@@ -127,12 +184,10 @@ jobs:
           persist-credentials: false
 
       - name: Execute MQTTnet tests
-        shell: bash
-        run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
+        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
 
       - name: Execute Socks5 extension tests
-        shell: bash
-        run: dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
+        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
 
   publish-myget:
     if: ${{ github.repository == 'dotnet/MQTTnet' && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
@@ -161,14 +216,11 @@ jobs:
             exit 1
           fi
 
-          expected_ids=(
-            "MQTTnet"
-            "MQTTnet.AspNetCore"
-            "MQTTnet.Extensions.Rpc"
-            "MQTTnet.Extensions.Socks5"
-            "MQTTnet.Extensions.TopicTemplate"
-            "MQTTnet.Server"
-          )
+          expected_ids=()
+          while IFS=: read -r dir id; do
+            [[ -z "${dir}" ]] && continue
+            expected_ids+=("${id}")
+          done <<< "${OFFICIAL_PACKAGES}"
 
           all_nupkgs=("${GITHUB_WORKSPACE}/nugets/"*.nupkg)
           if [[ "${#all_nupkgs[@]}" -ne "${#expected_ids[@]}" ]]; then
@@ -190,11 +242,12 @@ jobs:
 
   release-build-and-sign:
     if: ${{ github.repository == 'dotnet/MQTTnet' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.test_signing)) }}
-    needs: [test]
+    needs: [resolve-version, test]
     runs-on: windows-latest # Code signing must run on a Windows agent for Authenticode signing (dll/exe)
     environment: signing
     permissions:
       contents: read
+      id-token: write
 
     steps:
       - name: Setup .NET SDK
@@ -212,29 +265,12 @@ jobs:
       - name: Build packages (strong-named)
         shell: pwsh
         env:
+          NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}
+          PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
           SNC_BASE64: ${{ secrets.SNC_BASE64 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
-
-          $rawVersion = (Get-Content -Path "Source/version.txt" -Raw).Trim()
-          if ($rawVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$') {
-            throw "Invalid version in Source/version.txt: '$rawVersion'. Expected '<major>.<minor>.<patch>' with optional '-<prerelease>' suffix."
-          }
-
-          $baseVersion = $Matches[1]
-          $suffix = $Matches[2]
-          $numericVersion = "$baseVersion.$($env:GITHUB_RUN_NUMBER)"
-          $packageVersion = "$numericVersion$suffix"
-
-          if ($env:GITHUB_REF.StartsWith("refs/tags/v")) {
-            $expectedTag = "v$rawVersion"
-            if ($env:GITHUB_REF_NAME -ne $expectedTag) {
-              throw "Tag '$($env:GITHUB_REF_NAME)' does not match Source/version.txt ('$rawVersion', expected tag '$expectedTag')."
-            }
-          }
-
-          Write-Host "Resolved versions: AssemblyVersion/FileVersion=$numericVersion, PackageVersion=$packageVersion"
 
           if ([string]::IsNullOrWhiteSpace($env:SNC_BASE64)) {
             throw "SNC_BASE64 secret is not configured in the 'signing' environment."
@@ -245,9 +281,9 @@ jobs:
             [System.IO.File]::WriteAllBytes($snkPath, [System.Convert]::FromBase64String($env:SNC_BASE64))
             dotnet build MQTTnet.slnx `
               --configuration Release `
-              "/p:FileVersion=$numericVersion" `
-              "/p:AssemblyVersion=$numericVersion" `
-              "/p:PackageVersion=$packageVersion" `
+              "/p:FileVersion=$($env:NUMERIC_VERSION)" `
+              "/p:AssemblyVersion=$($env:NUMERIC_VERSION)" `
+              "/p:PackageVersion=$($env:PACKAGE_VERSION)" `
               "/p:SignAssembly=true" `
               "/p:AssemblyOriginatorKeyFile=$snkPath"
           }
@@ -266,25 +302,25 @@ jobs:
           }
           New-Item -ItemType Directory -Path $stageDir -Force | Out-Null
 
-          $packages = @(
-            @{ Dir = "MQTTnet"; Id = "MQTTnet" },
-            @{ Dir = "MQTTnet.AspnetCore"; Id = "MQTTnet.AspNetCore" },
-            @{ Dir = "MQTTnet.Extensions.Rpc"; Id = "MQTTnet.Extensions.Rpc" },
-            @{ Dir = "MQTTnet.Extensions.Socks5"; Id = "MQTTnet.Extensions.Socks5" },
-            @{ Dir = "MQTTnet.Extensions.TopicTemplate"; Id = "MQTTnet.Extensions.TopicTemplate" },
-            @{ Dir = "MQTTnet.Server"; Id = "MQTTnet.Server" }
-          )
+          $entries = @($env:OFFICIAL_PACKAGES -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" })
+          if ($entries.Count -eq 0) {
+            throw "OFFICIAL_PACKAGES environment variable is empty."
+          }
 
-          foreach ($pkg in $packages) {
-            $releaseDir = Join-Path $env:GITHUB_WORKSPACE "Source\$($pkg.Dir)\bin\Release"
-            $nupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$($pkg.Id).*.nupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($pkg.Id))\.\d" })
-            $snupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$($pkg.Id).*.snupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($pkg.Id))\.\d" })
+          foreach ($entry in $entries) {
+            $parts = $entry -split ":", 2
+            $dir = $parts[0]
+            $id = $parts[1]
+
+            $releaseDir = Join-Path $env:GITHUB_WORKSPACE "Source\$dir\bin\Release"
+            $nupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$id.*.nupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($id))\.\d" })
+            $snupkgs = @(Get-ChildItem -Path $releaseDir -Filter "$id.*.snupkg" | Where-Object { $_.Name -match "^$([regex]::Escape($id))\.\d" })
 
             if ($nupkgs.Count -ne 1) {
-              throw "Expected exactly 1 .nupkg for $($pkg.Id) in $releaseDir, found $($nupkgs.Count)."
+              throw "Expected exactly 1 .nupkg for $id in $releaseDir, found $($nupkgs.Count)."
             }
             if ($snupkgs.Count -ne 1) {
-              throw "Expected exactly 1 .snupkg for $($pkg.Id) in $releaseDir, found $($snupkgs.Count)."
+              throw "Expected exactly 1 .snupkg for $id in $releaseDir, found $($snupkgs.Count)."
             }
 
             Copy-Item -Path $nupkgs[0].FullName -Destination $stageDir
@@ -292,6 +328,13 @@ jobs:
           }
 
           Get-ChildItem -Path $stageDir
+
+      - name: Azure login (OIDC)
+        uses: azure/login@dd104cccd42cbd608de2c6d3d0c5822097a29b4e # v3.1.1
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
 
       - name: Install sign CLI tool
         shell: pwsh
@@ -308,16 +351,13 @@ jobs:
       - name: Sign NuGet packages
         shell: pwsh
         env:
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
           KEY_VAULT_CERTIFICATE_ID: ${{ secrets.KEY_VAULT_CERTIFICATE_ID }}
           KEY_VAULT_URL: ${{ secrets.KEY_VAULT_URL }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
 
-          foreach ($varName in @("AZURE_TENANT_ID", "AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "KEY_VAULT_CERTIFICATE_ID", "KEY_VAULT_URL")) {
+          foreach ($varName in @("KEY_VAULT_CERTIFICATE_ID", "KEY_VAULT_URL")) {
             if ([string]::IsNullOrWhiteSpace((Get-Item "Env:$varName").Value)) {
               throw "Required secret '$varName' is not configured in the 'signing' environment."
             }
@@ -332,9 +372,7 @@ jobs:
             --publisher-name "MQTTnet" `
             --description "MQTTnet" `
             --description-url "https://github.com/dotnet/MQTTnet" `
-            --azure-key-vault-tenant-id $env:AZURE_TENANT_ID `
-            --azure-key-vault-client-id $env:AZURE_CLIENT_ID `
-            --azure-key-vault-client-secret $env:AZURE_CLIENT_SECRET `
+            --azure-credential-type azure-cli `
             --azure-key-vault-certificate $env:KEY_VAULT_CERTIFICATE_ID `
             --azure-key-vault-url $env:KEY_VAULT_URL
 
@@ -344,10 +382,11 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
 
+          $expectedCount = @($env:OFFICIAL_PACKAGES -split "\r?\n" | ForEach-Object { $_.Trim() } | Where-Object { $_ -ne "" }).Count
           $stageDir = Join-Path $env:GITHUB_WORKSPACE "artifacts\nugets"
           $nupkgs = @(Get-ChildItem -Path $stageDir -Filter "*.nupkg")
-          if ($nupkgs.Count -ne 6) {
-            throw "Expected 6 signed .nupkg files, found $($nupkgs.Count)."
+          if ($nupkgs.Count -ne $expectedCount) {
+            throw "Expected $expectedCount signed .nupkg files, found $($nupkgs.Count)."
           }
 
           foreach ($pkg in $nupkgs) {
@@ -399,14 +438,11 @@ jobs:
             exit 1
           fi
 
-          expected_ids=(
-            "MQTTnet"
-            "MQTTnet.AspNetCore"
-            "MQTTnet.Extensions.Rpc"
-            "MQTTnet.Extensions.Socks5"
-            "MQTTnet.Extensions.TopicTemplate"
-            "MQTTnet.Server"
-          )
+          expected_ids=()
+          while IFS=: read -r dir id; do
+            [[ -z "${dir}" ]] && continue
+            expected_ids+=("${id}")
+          done <<< "${OFFICIAL_PACKAGES}"
 
           all_nupkgs=("${GITHUB_WORKSPACE}/nugets/"*.nupkg)
           if [[ "${#all_nupkgs[@]}" -ne "${#expected_ids[@]}" ]]; then

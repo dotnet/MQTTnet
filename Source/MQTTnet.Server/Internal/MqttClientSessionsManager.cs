@@ -286,10 +286,12 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
     public Task<IList<MqttClientStatus>> GetClientsStatus()
     {
-        var result = new List<MqttClientStatus>();
+        List<MqttClientStatus> result;
 
         lock (_clients)
         {
+            result = new List<MqttClientStatus>(_clients.Count);
+
             foreach (var client in _clients.Values)
             {
                 var clientStatus = new MqttClientStatus(client)
@@ -306,12 +308,15 @@ public sealed class MqttClientSessionsManager : ISubscriptionChangedNotification
 
     public Task<IList<MqttSessionStatus>> GetSessionsStatus()
     {
-        var result = new List<MqttSessionStatus>();
+        List<MqttSessionStatus> result;
 
         _sessionsManagementLock.EnterReadLock();
         try
         {
-            foreach (var session in _sessionsStorage.ReadAllSessions())
+            var sessions = _sessionsStorage.ReadAllSessions();
+            result = new List<MqttSessionStatus>(sessions.Count);
+
+            foreach (var session in sessions)
             {
                 var sessionStatus = new MqttSessionStatus(session);
                 result.Add(sessionStatus);

@@ -75,7 +75,7 @@ public sealed class ChannelAdapterBenchmark : BaseBenchmark, IDisposable
 
     static byte[] Join(params ArraySegment<byte>[] chunks)
     {
-        var buffer = new MemoryStream();
+        var buffer = new MemoryStream(chunks.Sum(c => c.Count));
         foreach (var chunk in chunks)
         {
             buffer.Write(chunk.Array, chunk.Offset, chunk.Count);

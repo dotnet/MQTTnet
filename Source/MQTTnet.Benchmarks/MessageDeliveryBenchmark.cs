@@ -120,7 +120,7 @@ public sealed class MessageDeliveryBenchmark : BaseBenchmark, IDisposable
         _mqttServer.StartAsync().GetAwaiter().GetResult();
 
         // Create publisher clients
-        _mqttPublisherClientsByPublisherName = [];
+        _mqttPublisherClientsByPublisherName = new Dictionary<string, IMqttClient>(_topicsByPublisher.Count);
         foreach (var pt in _topicsByPublisher)
         {
             var publisherName = pt.Key;
@@ -131,7 +131,7 @@ public sealed class MessageDeliveryBenchmark : BaseBenchmark, IDisposable
         }
 
         // Create subscriber clients
-        _mqttSubscriberClients = new List<IMqttClient>();
+        _mqttSubscriberClients = new List<IMqttClient>(_numSubscribers);
         for (var i = 0; i < _numSubscribers; i++)
         {
             var mqttSubscriberClient = clientFactory.CreateMqttClient();
@@ -157,8 +157,8 @@ public sealed class MessageDeliveryBenchmark : BaseBenchmark, IDisposable
         }
 
 
-        var allTopics = new List<string>();
-        _publisherByTopic = [];
+        var allTopics = new List<string>(_numPublishers * _numTopicsPerPublisher);
+        _publisherByTopic = new Dictionary<string, string>(_numPublishers * _numTopicsPerPublisher);
         foreach (var t in _topicsByPublisher)
         {
             foreach (var topic in t.Value)
@@ -169,7 +169,7 @@ public sealed class MessageDeliveryBenchmark : BaseBenchmark, IDisposable
         }
 
         // Subscribe to NumSubscribedTopics topics spread across all topics
-        _allSubscribedTopics = new List<string>();
+        _allSubscribedTopics = new List<string>(_numSubscribedTopicsPerSubscriber * _numSubscribers);
 
         var totalNumTopics = _numPublishers * _numTopicsPerPublisher;
         var topicIndexStep = totalNumTopics / (_numSubscribedTopicsPerSubscriber * _numSubscribers);

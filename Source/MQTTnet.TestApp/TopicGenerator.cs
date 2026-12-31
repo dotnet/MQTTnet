@@ -11,9 +11,9 @@ public class TopicGenerator
         out Dictionary<string, List<string>> multiWildcardTopicsByPublisher
     )
     {
-        topicsByPublisher = new Dictionary<string, List<string>>();
-        singleWildcardTopicsByPublisher = new Dictionary<string, List<string>>();
-        multiWildcardTopicsByPublisher = new Dictionary<string, List<string>>();
+        topicsByPublisher = new Dictionary<string, List<string>>(numPublishers);
+        singleWildcardTopicsByPublisher = new Dictionary<string, List<string>>(numPublishers);
+        multiWildcardTopicsByPublisher = new Dictionary<string, List<string>>(numPublishers);
 
         MqttTopicTemplate baseTemplate = new MqttTopicTemplate("{publisher}/{building}/{level}/{sensor}");
 
@@ -58,20 +58,20 @@ public class TopicGenerator
                         var topic = l2Template
                             .WithParameter("sensor", "sensor" + (l3 + 1))
                             .TopicFilter;
-                        AddPublisherTopic(publisherName, topic, topicsByPublisher);
+                        AddPublisherTopic(publisherName, topic, topicsByPublisher, numTopicsPerPublisher);
 
                         if (l2 == 0)
                         {
                             var singleWildcardTopic = l1Template
                                 .WithParameter("sensor", "sensor" + (l3 + 1))
                                 .TopicFilter;
-                            AddPublisherTopic(publisherName, singleWildcardTopic, singleWildcardTopicsByPublisher);
+                            AddPublisherTopic(publisherName, singleWildcardTopic, singleWildcardTopicsByPublisher, numLevel1Topics * maxNumLevel3Topics);
                             if (l1 == 0)
                             {
                                 var multiWildcardTopic = publisherTemplate
                                     .WithParameter("sensor", "sensor" + (l3 + 1))
                                     .TopicFilter;
-                                AddPublisherTopic(publisherName, multiWildcardTopic, multiWildcardTopicsByPublisher);
+                                AddPublisherTopic(publisherName, multiWildcardTopic, multiWildcardTopicsByPublisher, maxNumLevel3Topics);
                             }
                         }
 
@@ -82,11 +82,11 @@ public class TopicGenerator
         }
     }
 
-    static void AddPublisherTopic(string publisherName, string topic, Dictionary<string, List<string>> topicsByPublisher)
+    static void AddPublisherTopic(string publisherName, string topic, Dictionary<string, List<string>> topicsByPublisher, int capacity)
     {
         if (!topicsByPublisher.TryGetValue(publisherName, out var topicList))
         {
-            topicList = new List<string>();
+            topicList = new List<string>(capacity);
             topicsByPublisher.Add(publisherName, topicList);
         }
 

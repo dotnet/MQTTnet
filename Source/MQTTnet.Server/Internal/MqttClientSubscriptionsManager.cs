@@ -166,8 +166,8 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
         var retainedApplicationMessages = await _retainedMessagesManager.GetMessages().ConfigureAwait(false);
         var result = new SubscribeResult(subscribePacket.TopicFilters.Count);
 
-        var addedSubscriptions = new List<string>();
-        var finalTopicFilters = new List<MqttTopicFilter>();
+        var addedSubscriptions = new List<string>(subscribePacket.TopicFilters.Count);
+        var finalTopicFilters = new List<MqttTopicFilter>(subscribePacket.TopicFilters.Count);
 
         var topicFilters = subscribePacket.TopicFilters;
 
@@ -230,9 +230,9 @@ public sealed class MqttClientSubscriptionsManager : IDisposable
     {
         ArgumentNullException.ThrowIfNull(unsubscribePacket);
 
-        var result = new UnsubscribeResult();
+        var result = new UnsubscribeResult(unsubscribePacket.TopicFilters.Count);
 
-        var removedSubscriptions = new List<string>();
+        var removedSubscriptions = new List<string>(unsubscribePacket.TopicFilters.Count);
 
         _subscriptionsLock.EnterWriteLock();
         try

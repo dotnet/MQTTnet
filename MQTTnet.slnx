@@ -12,6 +12,7 @@
     <File Path="LICENSE" />
     <File Path="README.md" />
     <File Path="Source/ReleaseNotes.md" />
+    <File Path="Source/version.txt" />
   </Folder>
   <Project Path="Samples/MQTTnet.Samples.csproj" />
   <Project Path="Source/MQTTnet.AspnetCore/MQTTnet.AspNetCore.csproj" />

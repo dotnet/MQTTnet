@@ -176,13 +176,16 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
 
 ## 7. Code Style, Analyzers & File Conventions
 
-- Follow `.editorconfig` and `Directory.Build.props` strictly:
+- **Authoritative Formatting & Style Config:** Follow [`.editorconfig`](.editorconfig) (the primary cross-tool style configuration read by Visual Studio, VS Code, Rider/ReSharper, `dotnet format`, and Roslyn analyzers) and `Directory.Build.props` strictly:
   - `TreatWarningsAsErrors=true`
   - `EnableNETAnalyzers=true` (`AnalysisLevel=latest`, `AnalysisMode=recommended`)
   - `ImplicitUsings=enable`, `Nullable=disable`, `AllowUnsafeBlocks=true`
   - UTF-8 encoding, 4-space indentation for C#/XML/project files (2 spaces for JSON/YAML), no trailing whitespace; respect `.editorconfig` and `.gitattributes` (`* text=auto`).
-  - Use file-scoped namespaces (`namespace X;`) on `master`.
+  - Always use braces (`{ ... }`) for `if`/`else`/`for`/`foreach`/`while`, avoid single-line embedded statements/blocks, place object initializer members on separate lines, keep lines within `max_line_length = 180`, and omit spaces inside parentheses.
+  - Use file-scoped namespaces (`namespace X;`) on `master` (`.editorconfig` suppresses `IDE0130` in flat-namespace feature folders).
   - Naming: `_camelCase` for fields, `PascalCase` for `const` and `static readonly` fields, prefer `var` when clear, implicit `private`, omit redundant `this.`.
+- **Class Member Ordering** (matching `MQTTnet.slnx.DotSettings` file layout):
+  - Order class members consistently: public delegates -> public enums -> constants and static fields -> instance fields (`readonly` first, then alphabetical) -> constructors -> events -> properties/indexers (by access `public`, `internal`, `protected`, `private`, then alphabetical) -> methods (by access, then alphabetical) -> nested types.
 - **Public API XML Documentation:** All new or modified public types, methods, properties, events, and enum members **must** include meaningful XML documentation comments (`<summary>`, plus `<param>` / `<returns>` where appropriate). Note that `CS1591` is suppressed globally in `Directory.Build.props` for legacy coverage, so the compiler will not warn on missing XML docs — you must still add them.
   - If a public API or property applies only to **MQTT 5.0.0**, explicitly note this in the XML documentation using `<remarks>MQTT 5.0.0+ feature.</remarks>` (matching existing repository conventions):
     ```csharp
@@ -198,7 +201,7 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
     [Obsolete("Use RemoteEndPoint instead.")]
     public string Endpoint { get; set; }
     ```
-- Add the `.NET Foundation` MIT license header at the top of every new `.cs` file:
+- **License Header:** Add the `.NET Foundation` MIT license header at the top of every new `.cs` file (also configured via `file_header_template` in `.editorconfig`):
   ```csharp
   // Licensed to the .NET Foundation under one or more agreements.
   // The .NET Foundation licenses this file to you under the MIT license.

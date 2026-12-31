@@ -1,0 +1,8 @@
+- name: Guides
+  href: articles/
+- name: API Reference
+  href: api/
+- name: NuGet
+  href: https://www.nuget.org/packages/MQTTnet
+- name: GitHub
+  href: https://github.com/dotnet/MQTTnet

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://raw.githubusercontent.com/dotnet/docfx/main/schemas/docfx.schema.json",
+  "metadata": [
+    {
+      "src": [
+        {
+          "src": "../Source",
+          "files": [
+            "MQTTnet/MQTTnet.csproj",
+            "MQTTnet.Server/MQTTnet.Server.csproj",
+            "MQTTnet.AspnetCore/MQTTnet.AspNetCore.csproj",
+            "MQTTnet.Extensions.Rpc/MQTTnet.Extensions.Rpc.csproj",
+            "MQTTnet.Extensions.Socks5/MQTTnet.Extensions.Socks5.csproj",
+            "MQTTnet.Extensions.TopicTemplate/MQTTnet.Extensions.TopicTemplate.csproj"
+          ]
+        }
+      ],
+      "dest": "api",
+      "includePrivateMembers": false,
+      "disableGitFeatures": false,
+      "namespaceLayout": "nested",
+      "memberLayout": "samePage",
+      "properties": {
+        "TargetFramework": "net10.0"
+      }
+    }
+  ],
+  "build": {
+    "content": [
+      {
+        "files": [
+          "api/**.yml",
+          "api/index.md"
+        ]
+      },
+      {
+        "files": [
+          "articles/**.md",
+          "articles/**/toc.yml",
+          "toc.yml",
+          "*.md"
+        ]
+      }
+    ],
+    "resource": [
+      {
+        "src": "../Images",
+        "dest": "images",
+        "files": [
+          "icon_det_64.png",
+          "icon_det_256.png",
+          "social-preview.png"
+        ]
+      },
+      {
+        "files": [
+          "llms.txt",
+          "robots.txt"
+        ]
+      }
+    ],
+    "output": "_site",
+    "template": [
+      "default",
+      "modern",
+      "templates/mqttnet"
+    ],
+    "sitemap": {
+      "baseUrl": "https://dotnet.github.io/MQTTnet/",
+      "priority": 0.5,
+      "changefreq": "weekly"
+    },
+    "globalMetadata": {
+      "_lang": "en",
+      "_appName": "MQTTnet",
+      "_appTitle": "MQTTnet",
+      "_appLogoPath": "images/icon_det_64.png",
+      "_appFaviconPath": "images/icon_det_64.png",
+      "_appFooter": "Copyright © .NET Foundation and Contributors · MIT License",
+      "_defaultDescription": "High-performance .NET library for MQTT 3.1.0, 3.1.1, and 5.0 communication. Provides an MQTT client, embedded broker (server), and ASP.NET Core / WebSockets integration.",
+      "_ogImage": "https://dotnet.github.io/MQTTnet/images/social-preview.png",
+      "_enableSearch": true,
+      "_enableNewTab": true,
+      "_gitContribute": {
+        "repo": "https://github.com/dotnet/MQTTnet",
+        "branch": "master"
+      }
+    }
+  }
+}

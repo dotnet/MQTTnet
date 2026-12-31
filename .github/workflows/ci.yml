@@ -12,10 +12,6 @@ on:
 
 permissions: {}
 
-env:
-  VERSION: "5.2.1.${{ github.run_number }}"
-  PACKAGE_SUFFIX: ""
-
 jobs:
   build:
     if: ${{ !(github.repository == 'dotnet/MQTTnet' && (startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.test_signing))) }}
@@ -40,11 +36,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
+          raw_version="$(tr -d '\r' < Source/version.txt)"
+          raw_version="${raw_version#"${raw_version%%[![:space:]]*}"}"
+          raw_version="${raw_version%"${raw_version##*[![:space:]]}"}"
+          if [[ ! "${raw_version}" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid version in Source/version.txt: '${raw_version}'. Expected '<major>.<minor>.<patch>' with optional '-<prerelease>' suffix."
+            exit 1
+          fi
+
+          base_version="${BASH_REMATCH[1]}"
+          suffix="${BASH_REMATCH[2]}"
+          numeric_version="${base_version}.${GITHUB_RUN_NUMBER}"
+          package_version="${numeric_version}${suffix}"
+
+          echo "Resolved versions: AssemblyVersion/FileVersion=${numeric_version}, PackageVersion=${package_version}"
+
           dotnet build MQTTnet.slnx \
             --configuration Release \
-            "/p:FileVersion=${VERSION}" \
-            "/p:AssemblyVersion=${VERSION}" \
-            "/p:PackageVersion=${VERSION}${PACKAGE_SUFFIX}"
+            "/p:FileVersion=${numeric_version}" \
+            "/p:AssemblyVersion=${numeric_version}" \
+            "/p:PackageVersion=${package_version}"
 
       - name: Stage official NuGet packages
         shell: bash
@@ -205,6 +217,25 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
 
+          $rawVersion = (Get-Content -Path "Source/version.txt" -Raw).Trim()
+          if ($rawVersion -notmatch '^([0-9]+\.[0-9]+\.[0-9]+)(-[0-9A-Za-z.-]+)?$') {
+            throw "Invalid version in Source/version.txt: '$rawVersion'. Expected '<major>.<minor>.<patch>' with optional '-<prerelease>' suffix."
+          }
+
+          $baseVersion = $Matches[1]
+          $suffix = $Matches[2]
+          $numericVersion = "$baseVersion.$($env:GITHUB_RUN_NUMBER)"
+          $packageVersion = "$numericVersion$suffix"
+
+          if ($env:GITHUB_REF.StartsWith("refs/tags/v")) {
+            $expectedTag = "v$rawVersion"
+            if ($env:GITHUB_REF_NAME -ne $expectedTag) {
+              throw "Tag '$($env:GITHUB_REF_NAME)' does not match Source/version.txt ('$rawVersion', expected tag '$expectedTag')."
+            }
+          }
+
+          Write-Host "Resolved versions: AssemblyVersion/FileVersion=$numericVersion, PackageVersion=$packageVersion"
+
           if ([string]::IsNullOrWhiteSpace($env:SNC_BASE64)) {
             throw "SNC_BASE64 secret is not configured in the 'signing' environment."
           }
@@ -214,9 +245,9 @@ jobs:
             [System.IO.File]::WriteAllBytes($snkPath, [System.Convert]::FromBase64String($env:SNC_BASE64))
             dotnet build MQTTnet.slnx `
               --configuration Release `
-              "/p:FileVersion=$($env:VERSION)" `
-              "/p:AssemblyVersion=$($env:VERSION)" `
-              "/p:PackageVersion=$($env:VERSION)$($env:PACKAGE_SUFFIX)" `
+              "/p:FileVersion=$numericVersion" `
+              "/p:AssemblyVersion=$numericVersion" `
+              "/p:PackageVersion=$packageVersion" `
               "/p:SignAssembly=true" `
               "/p:AssemblyOriginatorKeyFile=$snkPath"
           }

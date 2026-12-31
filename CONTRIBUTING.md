@@ -14,17 +14,19 @@ Thank you for your interest in contributing to **MQTTnet**! All code, comments, 
 
 ## Getting Started
 
-On `master` (v5+), MQTTnet uses `MQTTnet.slnx` targeting `net8.0` and `net10.0`, with **Microsoft.Testing.Platform** (`global.json`) and **MSTest v4**. Run commands from the repository root:
+On `master` (v5+), MQTTnet uses `Source/MQTTnet.slnx` targeting `net8.0` and `net10.0`, with **Microsoft.Testing.Platform** (`Source/global.json`) and **MSTest v4**. Run commands from the `Source/` directory:
 
 ```bash
+cd Source
+
 # Build the solution (Release enforces TreatWarningsAsErrors)
 dotnet build MQTTnet.slnx --configuration Release
 
 # Run the main unit & integration test suite
-dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
+dotnet test --framework net10.0 --configuration Release --project MQTTnet.Tests/MQTTnet.Tests.csproj
 
 # Run the SOCKS5 extension tests
-dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
+dotnet test --framework net10.0 --configuration Release --project MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
 ```
 
 ## Pull Requests & Commit Conventions
@@ -52,7 +54,7 @@ Backward compatibility is a top priority:
 - **Public API XML Documentation:** Document all new or modified public APIs with XML comments, and mark MQTT 5.0.0-only APIs with `<remarks>MQTT 5.0.0+ feature.</remarks>`.
 - **Modularity:** Prefer many small, focused files and classes over large monolithic classes.
 - **Performance & Native AOT:** Avoid unnecessary allocations on hot paths, keep shipping libraries dependency-free, and preserve `<IsAotCompatible>true</IsAotCompatible>`.
-- **Code Style:** Follow `.editorconfig` and `Directory.Build.props`, and include the `.NET Foundation` MIT license header on every new `.cs` file.
+- **Code Style:** Follow `Source/.editorconfig` and `Source/Directory.Build.props`, and include the `.NET Foundation` MIT license header on every new `.cs` file.
 - **Samples & Release Notes:** Add or update examples in `Samples/` for new public features (in a separate `docs(samples)` commit). Do **not** edit `Source/ReleaseNotes.md` in PRs; maintainers update it at release time.
 
 ## Backports to `release/4.x.x` (MQTTnet v4)

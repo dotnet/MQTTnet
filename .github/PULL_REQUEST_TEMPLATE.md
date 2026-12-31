@@ -20,5 +20,5 @@ None.
 - [ ] New/modified public APIs include XML documentation comments (with `<remarks>MQTT 5.0.0+ feature.</remarks>` for MQTT 5.0.0-only APIs).
 - [ ] Changes follow repository architecture (small, focused files rather than god classes; no external NuGet dependencies in shipping libraries; Native AOT compatible).
 - [ ] Unit and/or integration tests were added or updated in `Source/MQTTnet.Tests` (or `Source/MQTTnet.Tests.Extensions.Socks5`) and pass in `Release` configuration.
-- [ ] `dotnet build MQTTnet.slnx --configuration Release` succeeds with zero warnings.
+- [ ] `dotnet build Source/MQTTnet.slnx --configuration Release` succeeds with zero warnings.
 - [ ] `Samples/` was updated for new public features (if applicable) and `Source/ReleaseNotes.md` was left untouched.

@@ -10,7 +10,7 @@ All code, comments, XML documentation, commit messages, and pull request descrip
 2. **Backward Compatibility First:** Prefer additive extensions and mark superseded APIs with `[Obsolete("Use <Replacement> instead.")]`. Only introduce breaking changes when additive evolution is disproportionately costly, and mark them prominently with **`BREAKING`** in the PR description plus `!` / `BREAKING CHANGE:` in the commit.
 3. **Tests Required:** Every new feature and bugfix must include tests in `Source/MQTTnet.Tests` (which covers both unit tests and client/server integration tests) passing under `--configuration Release`.
 4. **Public API XML Docs & Small Files:** Document all new/modified public APIs with XML comments (include `<remarks>MQTT 5.0.0+ feature.</remarks>` for MQTT 5.0.0-only APIs) and prefer many small, focused files over god classes.
-5. **Zero External Dependencies & Clean Release Build:** Do not add third-party NuGet packages to shipping libraries, preserve `<IsAotCompatible>true</IsAotCompatible>`, and ensure `dotnet build MQTTnet.slnx --configuration Release` succeeds with zero warnings.
+5. **Zero External Dependencies & Clean Release Build:** Do not add third-party NuGet packages to shipping libraries, preserve `<IsAotCompatible>true</IsAotCompatible>`, and ensure `dotnet build Source/MQTTnet.slnx --configuration Release` succeeds with zero warnings.
 6. **Scope & Release Notes:** Keep PRs tightly scoped, update `Samples/` for new public features in a separate `docs` commit, and do **not** edit `Source/ReleaseNotes.md`.
 
 ---
@@ -19,16 +19,16 @@ All code, comments, XML documentation, commit messages, and pull request descrip
 
 MQTTnet is a high-performance, zero-dependency .NET library providing an MQTT client and server (broker) supporting MQTT **3.1.0**, **3.1.1**, and **5.0.0**.
 
-On `master` (v5+), the active solution is **`MQTTnet.slnx`**, targeting **`net8.0;net10.0`** (see `Directory.Build.props`):
+On `master` (v5+), the active solution is **`Source/MQTTnet.slnx`**, targeting **`net8.0;net10.0`** (see `Source/Directory.Build.props`):
 
-| Category | Projects in `MQTTnet.slnx` |
+| Category | Projects in `Source/MQTTnet.slnx` |
 | --- | --- |
 | Core & Server | `Source/MQTTnet`, `Source/MQTTnet.Server`, `Source/MQTTnet.AspnetCore` (`MQTTnet.AspNetCore.csproj` — note folder/project casing on Linux) |
 | Extensions | `Source/MQTTnet.Extensions.Rpc`, `Source/MQTTnet.Extensions.Socks5`, `Source/MQTTnet.Extensions.TopicTemplate` |
 | Tests | `Source/MQTTnet.Tests`, `Source/MQTTnet.Tests.Extensions.Socks5` |
 | Samples & Tooling | `Samples/MQTTnet.Samples.csproj`, `Source/MQTTnet.Benchmarks`, `Source/MQTTnet.TestApp`, `Source/MQTTnet.AspTestApp` |
 
-- **Ignore unreferenced legacy directories:** Directories under `Source/` that are not referenced in `MQTTnet.slnx` (e.g., `MQTTnet.Extensions.ManagedClient`, `MQTTnet.Extensions.WebSocket4Net`, `MQTTnet.PowerShell`, `MQTTnet.AspNetCore.Tests`) are legacy and must not be modified unless explicitly requested.
+- **Ignore unreferenced legacy directories:** Directories under `Source/` that are not referenced in `Source/MQTTnet.slnx` (e.g., `MQTTnet.Extensions.ManagedClient`, `MQTTnet.Extensions.WebSocket4Net`, `MQTTnet.PowerShell`, `MQTTnet.AspNetCore.Tests`) are legacy and must not be modified unless explicitly requested.
 
 ### Key Entry Points
 
@@ -46,21 +46,23 @@ On `master` (v5+), the active solution is **`MQTTnet.slnx`**, targeting **`net8.
 
 ## 2. Build & Test Commands
 
-The repository uses **Microsoft.Testing.Platform** (`global.json`) with **MSTest v4** (`EnableMSTestRunner=true`), not the legacy VSTest runner. Always run `dotnet test` from the **repository root** so `global.json` activates Microsoft.Testing.Platform.
+The repository uses **Microsoft.Testing.Platform** (`Source/global.json`) with **MSTest v4** (`EnableMSTestRunner=true`), not the legacy VSTest runner. Always run `dotnet build` and `dotnet test` from the **`Source/` directory** so `Source/global.json` activates Microsoft.Testing.Platform.
 
 ```bash
+cd Source
+
 # Build the entire solution (Release matches CI and enforces TreatWarningsAsErrors)
 dotnet build MQTTnet.slnx --configuration Release
 
 # Run the main test suite (unit + integration tests)
-dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
+dotnet test --framework net10.0 --configuration Release --project MQTTnet.Tests/MQTTnet.Tests.csproj
 
 # Run the SOCKS5 extension test suite
-dotnet test --framework net10.0 --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
+dotnet test --framework net10.0 --configuration Release --project MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
 
 # Run a targeted subset of tests (MSTest v4 / Microsoft.Testing.Platform --filter syntax)
-dotnet test --framework net10.0 --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj --filter "FullyQualifiedName~General_Tests"
-dotnet test --framework net10.0 --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj --filter "FullyQualifiedName~MyTestMethod"
+dotnet test --framework net10.0 --project MQTTnet.Tests/MQTTnet.Tests.csproj --filter "FullyQualifiedName~General_Tests"
+dotnet test --framework net10.0 --project MQTTnet.Tests/MQTTnet.Tests.csproj --filter "FullyQualifiedName~MyTestMethod"
 ```
 
 - When changing target-framework-sensitive or conditional code, also verify with `--framework net8.0`.
@@ -176,17 +178,17 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
 
 ## 7. Code Style, Analyzers & File Conventions
 
-- **Authoritative Formatting & Style Config:** Follow [`.editorconfig`](.editorconfig) (the primary cross-tool style configuration read by Visual Studio, VS Code, Rider/ReSharper, `dotnet format`, and Roslyn analyzers) and `Directory.Build.props` strictly:
+- **Authoritative Formatting & Style Config:** Follow [`Source/.editorconfig`](Source/.editorconfig) (the primary cross-tool style configuration read by Visual Studio, VS Code, Rider/ReSharper, `dotnet format`, and Roslyn analyzers) and `Source/Directory.Build.props` strictly:
   - `TreatWarningsAsErrors=true`
   - `EnableNETAnalyzers=true` (`AnalysisLevel=latest`, `AnalysisMode=recommended`)
   - `ImplicitUsings=enable`, `Nullable=disable`, `AllowUnsafeBlocks=true`
-  - UTF-8 encoding, 4-space indentation for C#/XML/project files (2 spaces for JSON/YAML), no trailing whitespace; respect `.editorconfig` and `.gitattributes` (`* text=auto`).
+  - UTF-8 encoding, 4-space indentation for C#/XML/project files (2 spaces for JSON/YAML), no trailing whitespace; respect `Source/.editorconfig` and `.gitattributes` (`* text=auto`).
   - Always use braces (`{ ... }`) for `if`/`else`/`for`/`foreach`/`while`, avoid single-line embedded statements/blocks, place object initializer members on separate lines, keep lines within `max_line_length = 180`, and omit spaces inside parentheses.
-  - Use file-scoped namespaces (`namespace X;`) on `master` (`.editorconfig` suppresses `IDE0130` in flat-namespace feature folders).
+  - Use file-scoped namespaces (`namespace X;`) on `master` (`Source/.editorconfig` suppresses `IDE0130` in flat-namespace feature folders).
   - Naming: `_camelCase` for fields, `PascalCase` for `const` and `static readonly` fields, prefer `var` when clear, implicit `private`, omit redundant `this.`.
-- **Class Member Ordering** (matching `MQTTnet.slnx.DotSettings` file layout):
+- **Class Member Ordering** (matching `Source/MQTTnet.slnx.DotSettings` file layout):
   - Order class members consistently: public delegates -> public enums -> constants and static fields -> instance fields (`readonly` first, then alphabetical) -> constructors -> events -> properties/indexers (by access `public`, `internal`, `protected`, `private`, then alphabetical) -> methods (by access, then alphabetical) -> nested types.
-- **Public API XML Documentation:** All new or modified public types, methods, properties, events, and enum members **must** include meaningful XML documentation comments (`<summary>`, plus `<param>` / `<returns>` where appropriate). Note that `CS1591` is suppressed globally in `Directory.Build.props` for legacy coverage, so the compiler will not warn on missing XML docs — you must still add them.
+- **Public API XML Documentation:** All new or modified public types, methods, properties, events, and enum members **must** include meaningful XML documentation comments (`<summary>`, plus `<param>` / `<returns>` where appropriate). Note that `CS1591` is suppressed globally in `Source/Directory.Build.props` for legacy coverage, so the compiler will not warn on missing XML docs — you must still add them.
   - If a public API or property applies only to **MQTT 5.0.0**, explicitly note this in the XML documentation using `<remarks>MQTT 5.0.0+ feature.</remarks>` (matching existing repository conventions):
     ```csharp
     /// <summary>
@@ -201,7 +203,7 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
     [Obsolete("Use RemoteEndPoint instead.")]
     public string Endpoint { get; set; }
     ```
-- **License Header:** Add the `.NET Foundation` MIT license header at the top of every new `.cs` file (also configured via `file_header_template` in `.editorconfig`):
+- **License Header:** Add the `.NET Foundation` MIT license header at the top of every new `.cs` file (also configured via `file_header_template` in `Source/.editorconfig`):
   ```csharp
   // Licensed to the .NET Foundation under one or more agreements.
   // The .NET Foundation licenses this file to you under the MIT license.
@@ -233,7 +235,7 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
 ## 10. Scope Discipline & Guardrails
 
 - Keep pull requests strictly focused on the assigned issue or feature. Do not reformat unrelated files or perform unsolicited drive-by refactoring.
-- Do not modify CI workflows, package signing, or versioning files (`.github/workflows/ci.yml`, `Directory.Build.targets`, package versions) unless explicitly requested.
+- Do not modify CI workflows, package signing, or versioning files (`.github/workflows/ci.yml`, `Source/Directory.Build.targets`, package versions) unless explicitly requested.
 
 ---
 
@@ -245,6 +247,6 @@ Before opening or finalizing a pull request, verify:
 - [ ] Backward compatibility is preserved (additive API + `[Obsolete]` where applicable), or unavoidable breaking changes are explicitly marked with **`BREAKING`** in the PR description and `!` / `BREAKING CHANGE:` in the commit.
 - [ ] Public APIs include XML documentation comments (with `<remarks>MQTT 5.0.0+ feature.</remarks>` for MQTT 5.0.0-only APIs), and code is organized into small, focused files rather than god classes.
 - [ ] Unit and integration tests cover the change (including affected MQTT protocol versions) and pass under `Release`.
-- [ ] `dotnet build MQTTnet.slnx --configuration Release` succeeds with zero warnings.
+- [ ] `dotnet build Source/MQTTnet.slnx --configuration Release` succeeds with zero warnings.
 - [ ] New public features include updated examples in `Samples/` (separate `docs` commit), and `Source/ReleaseNotes.md` is untouched.
 - [ ] No external NuGet dependencies were added to shipping libraries, and Native AOT compatibility is preserved.

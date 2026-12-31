@@ -11,6 +11,7 @@
     <File Path="Directory.Build.targets" />
     <File Path="LICENSE" />
     <File Path="README.md" />
+    <File Path="Source/MQTTnet.snk" />
     <File Path="Source/ReleaseNotes.md" />
     <File Path="Source/version.txt" />
   </Folder>

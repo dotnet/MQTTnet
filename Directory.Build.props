@@ -7,7 +7,6 @@
         <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
 
         <DelaySign>false</DelaySign>
-        <SignAssembly>false</SignAssembly>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -36,6 +35,14 @@
         <_VersionFile Condition="Exists('$(MSBuildThisFileDirectory)Source/version.txt')">$(MSBuildThisFileDirectory)Source/version.txt</_VersionFile>
         <_VersionFile Condition="'$(_VersionFile)' == '' and Exists('$(MSBuildThisFileDirectory)version.txt')">$(MSBuildThisFileDirectory)version.txt</_VersionFile>
         <Version Condition="'$(Version)' == '' and '$(_VersionFile)' != ''">$([System.IO.File]::ReadAllText('$(_VersionFile)').Trim())</Version>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <_StrongNameKeyFile Condition="Exists('$(MSBuildThisFileDirectory)Source/MQTTnet.snk')">$(MSBuildThisFileDirectory)Source/MQTTnet.snk</_StrongNameKeyFile>
+        <_StrongNameKeyFile Condition="'$(_StrongNameKeyFile)' == '' and Exists('$(MSBuildThisFileDirectory)MQTTnet.snk')">$(MSBuildThisFileDirectory)MQTTnet.snk</_StrongNameKeyFile>
+        <SignAssembly Condition="'$(_StrongNameKeyFile)' != ''">true</SignAssembly>
+        <PublicSign Condition="'$(_StrongNameKeyFile)' != ''">true</PublicSign>
+        <AssemblyOriginatorKeyFile Condition="'$(_StrongNameKeyFile)' != ''">$(_StrongNameKeyFile)</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
 </Project>

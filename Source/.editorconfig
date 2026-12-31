@@ -131,8 +131,8 @@ resharper_web_config_type_not_resolved_highlighting = warning
 resharper_web_config_wrong_module_highlighting = warning
 
 # Flat root-namespace feature folders (namespace intentionally omits the folder segment)
-[Source/MQTTnet/{Connecting,Disconnecting,Options,Publishing,Receiving,Subscribing,Unsubscribing}/**.cs]
+[MQTTnet/{Connecting,Disconnecting,Options,Publishing,Receiving,Subscribing,Unsubscribing}/**.cs]
 dotnet_diagnostic.IDE0130.severity = none
 
-[Source/MQTTnet.Server/{Disconnecting,Events,Options,Status,Stopping}/**.cs]
+[MQTTnet.Server/{Disconnecting,Events,Options,Status,Stopping}/**.cs]
 dotnet_diagnostic.IDE0130.severity = none

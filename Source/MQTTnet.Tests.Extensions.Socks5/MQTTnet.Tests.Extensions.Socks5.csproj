@@ -21,7 +21,7 @@
     </ItemGroup>
 
     <ItemGroup>
-        <None Include=".\..\..\global.json"
+        <None Include="..\global.json"
                 Link="global.json"
                 CopyToOutputDirectory="PreserveNewest"/>
     </ItemGroup>

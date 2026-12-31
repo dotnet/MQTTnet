@@ -5,6 +5,7 @@
     <Platform Name="x86" />
   </Configurations>
   <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
     <File Path=".github/workflows/ci.yml" />
     <File Path="AGENTS.md" />
     <File Path="CODE-OF-CONDUCT.md" />

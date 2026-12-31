@@ -339,7 +339,8 @@ jobs:
     needs: [release-build-and-sign]
     runs-on: ubuntu-latest
     environment: nuget
-    permissions: {}
+    permissions:
+      id-token: write
 
     steps:
       - name: Download signed NuGet packages
@@ -348,16 +349,22 @@ jobs:
           name: signed-nugets
           path: nugets
 
+      - name: NuGet Login (OIDC)
+        id: nuget-login
+        uses: NuGet/login@8d196754b4036150537f80ac539e15c2f1028841 # v1.2.0
+        with:
+          user: ${{ secrets.NUGET_USER }}
+
       - name: Publish NuGet.org packages
         shell: bash
         env:
-          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+          NUGET_API_KEY: ${{ steps.nuget-login.outputs.NUGET_API_KEY }}
         run: |
           set -euo pipefail
           shopt -s nullglob
 
           if [[ -z "${NUGET_API_KEY}" ]]; then
-            echo "::error::NUGET_API_KEY secret is not configured in the 'nuget' environment."
+            echo "::error::NuGet OIDC login did not return a temporary NUGET_API_KEY."
             exit 1
           fi
 

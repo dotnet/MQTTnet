@@ -6,7 +6,9 @@
   </Configurations>
   <Folder Name="/Solution Items/">
     <File Path=".github/workflows/ci.yml" />
+    <File Path="AGENTS.md" />
     <File Path="CODE-OF-CONDUCT.md" />
+    <File Path="CONTRIBUTING.md" />
     <File Path="Directory.Build.props" />
     <File Path="Directory.Build.targets" />
     <File Path="LICENSE" />

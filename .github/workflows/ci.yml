@@ -99,7 +99,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build packages (unsigned)
+      - name: Build packages
         shell: bash
         env:
           NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}
@@ -262,34 +262,20 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Build packages (strong-named)
+      - name: Build packages
         shell: pwsh
         env:
           NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}
           PACKAGE_VERSION: ${{ needs.resolve-version.outputs.package_version }}
-          SNC_BASE64: ${{ secrets.SNC_BASE64 }}
         run: |
           $ErrorActionPreference = 'Stop'
           $PSNativeCommandUseErrorActionPreference = $true
 
-          if ([string]::IsNullOrWhiteSpace($env:SNC_BASE64)) {
-            throw "SNC_BASE64 secret is not configured in the 'signing' environment."
-          }
-
-          $snkPath = Join-Path $env:RUNNER_TEMP "certificate.snk"
-          try {
-            [System.IO.File]::WriteAllBytes($snkPath, [System.Convert]::FromBase64String($env:SNC_BASE64))
-            dotnet build MQTTnet.slnx `
-              --configuration Release `
-              "/p:FileVersion=$($env:NUMERIC_VERSION)" `
-              "/p:AssemblyVersion=$($env:NUMERIC_VERSION)" `
-              "/p:PackageVersion=$($env:PACKAGE_VERSION)" `
-              "/p:SignAssembly=true" `
-              "/p:AssemblyOriginatorKeyFile=$snkPath"
-          }
-          finally {
-            Remove-Item -Path $snkPath -Force -ErrorAction SilentlyContinue
-          }
+          dotnet build MQTTnet.slnx `
+            --configuration Release `
+            "/p:FileVersion=$($env:NUMERIC_VERSION)" `
+            "/p:AssemblyVersion=$($env:NUMERIC_VERSION)" `
+            "/p:PackageVersion=$($env:PACKAGE_VERSION)"
 
       - name: Stage official NuGet packages
         shell: pwsh

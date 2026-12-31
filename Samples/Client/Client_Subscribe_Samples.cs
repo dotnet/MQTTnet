@@ -137,7 +137,15 @@ public static class Client_Subscribe_Samples
 
         var response = await mqttClient.SubscribeAsync(mqttSubscribeOptions, CancellationToken.None);
 
-        Console.WriteLine("MQTT client subscribed to topic.");
+        // The server can reject a topic filter (e.g. not authorized). This does not cause an exception.
+        if (response.IsSuccess)
+        {
+            Console.WriteLine("MQTT client subscribed to topic.");
+        }
+        else
+        {
+            Console.WriteLine($"The server rejected the subscription: {response.Items.First().ResultCode}");
+        }
 
         // The response contains additional data sent by the server after subscribing.
         response.DumpToConsole();

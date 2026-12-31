@@ -98,6 +98,32 @@ public sealed class MqttClient_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Deferred_Acknowledge_After_Disconnect_Throws_Not_Connected()
+    {
+        using var testEnvironment = CreateTestEnvironment();
+        await testEnvironment.StartServer();
+
+        var publisher = await testEnvironment.ConnectClient();
+        var subscriber = await testEnvironment.ConnectClient();
+        await subscriber.SubscribeAsync("A", MqttQualityOfServiceLevel.AtLeastOnce);
+
+        var received = new TaskCompletionSource<MqttApplicationMessageReceivedEventArgs>(TaskCreationOptions.RunContinuationsAsynchronously);
+        subscriber.ApplicationMessageReceivedAsync += e =>
+        {
+            e.AutoAcknowledge = false;
+            received.TrySetResult(e);
+            return CompletedTask.Instance;
+        };
+
+        await publisher.PublishStringAsync("A", "x", MqttQualityOfServiceLevel.AtLeastOnce);
+        var eventArgs = await received.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        await subscriber.DisconnectAsync();
+
+        await Assert.ThrowsExactlyAsync<MqttClientNotConnectedException>(() => eventArgs.AcknowledgeAsync(CancellationToken.None));
+    }
+
+    [TestMethod]
     public async Task Disconnect_Event_Contains_Exception()
     {
         var factory = new MqttClientFactory();

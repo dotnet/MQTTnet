@@ -26,19 +26,23 @@ It is compatible with mostly any supported .NET Framework version and CPU archit
 * Lightweight (only the low level implementation of MQTT, no overhead)
 * Performance optimized (processing ~150.000 messages / second)*
 * Uniform API across all supported versions of the MQTT protocol
+* QoS 0, 1 and 2 for client and server. With QoS 1 and 2, `PublishAsync` returns once the broker has acknowledged the
+  message. Storing messages and sending them again after a failure is up to the application, see the
+  [publish samples](https://github.com/dotnet/MQTTnet/blob/master/Samples/Client/Client_Publish_Samples.cs).
 * Access to internal trace messages
 * Unit tested (~636 tests)
 * No external dependencies
 
 \* Tested on local machine (Intel i7 8700K) with MQTTnet client and server running in the same process using the TCP
-channel. The app for verification is part of this repository and stored in _/Tests/MQTTnet.TestApp.NetCore_.
+channel. To run the client and server test, open [Source/MQTTnet.TestApp](Source/MQTTnet.TestApp) and select `3`.
 
 ### Client
 
 * Communication via TCP (+TLS) or WS (WebSocket) supported
 * Included core _LowLevelMqttClient_ with low level functionality
-* Also included _ManagedMqttClient_ which maintains the connection and subscriptions automatically. Also application
-  messages are queued and re-scheduled for higher QoS levels automatically.
+* The _ManagedMqttClient_ was removed in version 5. The
+  [reconnect samples](https://github.com/dotnet/MQTTnet/blob/master/Samples/Client/Client_Connection_Samples.cs) show
+  how to keep the connection alive with the regular client.
 * Rx support (via another project)
 * Compatible with Microsoft Azure IoT Hub
 

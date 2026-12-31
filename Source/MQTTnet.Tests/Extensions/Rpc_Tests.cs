@@ -133,6 +133,16 @@ public sealed class Rpc_Tests : BaseTestClass
     }
 
     [TestMethod]
+    public async Task Execute_Without_Connected_Client_Throws_Not_Connected()
+    {
+        using var client = new MqttClientFactory().CreateMqttClient();
+        using var rpcClient = new MqttRpcClient(client, new MqttRpcClientOptionsBuilder().Build());
+
+        await Assert.ThrowsExactlyAsync<MqttClientNotConnectedException>(() =>
+            rpcClient.ExecuteAsync(TimeSpan.FromSeconds(2), "ping", "", MqttQualityOfServiceLevel.AtLeastOnce));
+    }
+
+    [TestMethod]
     public Task Execute_Timeout_MQTT_V5_Mixed_Clients()
     {
         return Assert.ThrowsExactlyAsync<MqttCommunicationTimedOutException>(async () =>

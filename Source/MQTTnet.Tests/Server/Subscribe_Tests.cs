@@ -88,6 +88,58 @@ public sealed class Subscribe_Tests : BaseTestClass
     }
 
     [TestMethod]
+    [DataRow(MqttProtocolVersion.V311)]
+    [DataRow(MqttProtocolVersion.V500)]
+    public async Task Is_Success_Only_When_All_Topic_Filters_Are_Granted(MqttProtocolVersion protocolVersion)
+    {
+        using var testEnvironment = CreateTestEnvironment(protocolVersion);
+        var server = await testEnvironment.StartServer();
+
+        server.InterceptingSubscriptionAsync += e =>
+        {
+            if (e.TopicFilter.Topic == "not_allowed_topic")
+            {
+                e.Response.ReasonCode = MqttSubscribeReasonCode.NotAuthorized;
+            }
+            else if (e.TopicFilter.Topic == "lower_qos_topic")
+            {
+                e.Response.ReasonCode = MqttSubscribeReasonCode.GrantedQoS0;
+            }
+
+            return CompletedTask.Instance;
+        };
+
+        var client = await testEnvironment.ConnectClient();
+
+        var allGranted = new MqttClientSubscribeOptionsBuilder().WithTopicFilter("a")
+            .WithTopicFilter("b", MqttQualityOfServiceLevel.AtLeastOnce)
+            .WithTopicFilter("c", MqttQualityOfServiceLevel.ExactlyOnce)
+            .WithTopicFilter("lower_qos_topic", MqttQualityOfServiceLevel.ExactlyOnce)
+            .Build();
+
+        var subscribeResult = await client.SubscribeAsync(allGranted);
+        Assert.IsTrue(subscribeResult.IsSuccess);
+
+        subscribeResult = await client.SubscribeAsync("not_allowed_topic");
+        Assert.IsFalse(subscribeResult.IsSuccess);
+
+        var partiallyGranted = new MqttClientSubscribeOptionsBuilder().WithTopicFilter("d").WithTopicFilter("not_allowed_topic").WithTopicFilter("e").Build();
+
+        subscribeResult = await client.SubscribeAsync(partiallyGranted);
+        Assert.IsFalse(subscribeResult.IsSuccess);
+
+        // The topic filters which were not rejected are still subscribed.
+        var messageHandler = testEnvironment.CreateApplicationMessageHandler(client);
+        await client.PublishStringAsync("d");
+        await client.PublishStringAsync("not_allowed_topic");
+        await client.PublishStringAsync("e");
+        await LongTestDelay();
+
+        var expectedTopics = new[] { "d", "e" };
+        CollectionAssert.AreEqual(expectedTopics, messageHandler.ReceivedEventArgs.Select(e => e.ApplicationMessage.Topic).ToList());
+    }
+
+    [TestMethod]
     public async Task Intercept_Subscribe_With_User_Properties()
     {
         using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
@@ -203,6 +255,39 @@ public sealed class Subscribe_Tests : BaseTestClass
         var response = await client.SubscribeAsync(subscribeOptions);
 
         Assert.HasCount(subscribeOptions.TopicFilters.Count, response.Items);
+    }
+
+    [TestMethod]
+    [DataRow(MqttProtocolVersion.V311)]
+    [DataRow(MqttProtocolVersion.V500)]
+    public async Task Response_Contains_Reason_Codes_In_Order_Of_Topic_Filters(MqttProtocolVersion protocolVersion)
+    {
+        using var testEnvironment = CreateTestEnvironment(protocolVersion);
+        await testEnvironment.StartServer();
+        var client = await testEnvironment.ConnectClient();
+
+        // The QoS levels are intentionally not in descending order.
+        var subscribeOptions = new MqttClientSubscribeOptionsBuilder().WithTopicFilter("a")
+            .WithTopicFilter("b", MqttQualityOfServiceLevel.AtLeastOnce)
+            .WithTopicFilter("c", MqttQualityOfServiceLevel.ExactlyOnce)
+            .WithTopicFilter("d")
+            .WithTopicFilter("e", MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        var response = await client.SubscribeAsync(subscribeOptions);
+
+        // The SUBACK must contain the reason codes in the same order as the topic filters
+        // of the SUBSCRIBE packet [MQTT-3.9.3-1].
+        var expectedResultCodes = new[]
+        {
+            MqttClientSubscribeResultCode.GrantedQoS0,
+            MqttClientSubscribeResultCode.GrantedQoS1,
+            MqttClientSubscribeResultCode.GrantedQoS2,
+            MqttClientSubscribeResultCode.GrantedQoS0,
+            MqttClientSubscribeResultCode.GrantedQoS1
+        };
+
+        CollectionAssert.AreEqual(expectedResultCodes, response.Items.Select(i => i.ResultCode).ToList());
     }
 
     [TestMethod]

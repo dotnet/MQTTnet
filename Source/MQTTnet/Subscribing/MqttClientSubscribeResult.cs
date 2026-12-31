@@ -21,6 +21,15 @@ public sealed class MqttClientSubscribeResult
     }
 
     /// <summary>
+    ///     Gets a value indicating whether the server has granted all topic filters. The granted QoS level can be lower than
+    ///     the requested one.
+    ///     The value is _false_ if at least one topic filter was rejected, which does not cause an exception. The other topic
+    ///     filters are still subscribed. Check the result codes of the <see cref="Items" /> for details.
+    /// </summary>
+    public bool IsSuccess => Items.All(
+        i => i.ResultCode is MqttClientSubscribeResultCode.GrantedQoS0 or MqttClientSubscribeResultCode.GrantedQoS1 or MqttClientSubscribeResultCode.GrantedQoS2);
+
+    /// <summary>
     ///     Gets the result for every topic filter item.
     /// </summary>
     public IReadOnlyCollection<MqttClientSubscribeResultItem> Items { get; }

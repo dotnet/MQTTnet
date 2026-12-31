@@ -91,7 +91,7 @@ public sealed class MqttTcpChannel : IMqttChannel
                 socket.NoDelay = _tcpOptions.NoDelay;
             }
 
-            if (socket.LingerState != null)
+            if (_tcpOptions.LingerState != null)
             {
                 socket.LingerState = _tcpOptions.LingerState;
             }

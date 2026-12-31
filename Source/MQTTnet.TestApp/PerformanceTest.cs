@@ -20,7 +20,7 @@ public static class PerformanceTest
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", MqttPorts.Default)
                 },
                 CleanSession = true
             };
@@ -67,7 +67,7 @@ public static class PerformanceTest
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", mqttServerOptions.DefaultEndpointOptions.Port)
                 }
             };
 
@@ -210,14 +210,19 @@ public static class PerformanceTest
     {
         try
         {
-            var mqttServer = new MqttServerFactory().CreateMqttServer(new MqttServerOptions());
+            var mqttServerOptions = new MqttServerOptionsBuilder()
+                .WithDefaultEndpoint()
+                .WithDefaultEndpointBoundIPAddress(IPAddress.Loopback)
+                .WithDefaultEndpointBoundIPV6Address(IPAddress.None)
+                .Build();
+            var mqttServer = new MqttServerFactory().CreateMqttServer(mqttServerOptions);
             await mqttServer.StartAsync();
 
             var options = new MqttClientOptions
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", mqttServerOptions.DefaultEndpointOptions.Port)
                 },
                 CleanSession = true
             };
@@ -261,14 +266,19 @@ public static class PerformanceTest
     {
         try
         {
-            var mqttServer = new MqttServerFactory().CreateMqttServer(new MqttServerOptions());
+            var mqttServerOptions = new MqttServerOptionsBuilder()
+                .WithDefaultEndpoint()
+                .WithDefaultEndpointBoundIPAddress(IPAddress.Loopback)
+                .WithDefaultEndpointBoundIPV6Address(IPAddress.None)
+                .Build();
+            var mqttServer = new MqttServerFactory().CreateMqttServer(mqttServerOptions);
             await mqttServer.StartAsync();
 
             var options = new MqttClientOptions
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", mqttServerOptions.DefaultEndpointOptions.Port)
                 },
                 CleanSession = true
             };
@@ -319,7 +329,7 @@ public static class PerformanceTest
             {
                 ChannelOptions = new MqttClientTcpOptions
                 {
-                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", 0)
+                    RemoteEndpoint = new DnsEndPoint("127.0.0.1", MqttPorts.Default)
                 },
                 CleanSession = true
             };

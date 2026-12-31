@@ -3,6 +3,7 @@
     <PropertyGroup Condition="'$(GeneratePackageOnBuild)'=='true'">
         <PackageLicenseFile>LICENSE</PackageLicenseFile>
         <PackageIcon>nuget.png</PackageIcon>
+        <PackageReadmeFile Condition="Exists('README.md')">README.md</PackageReadmeFile>
         <PackageProjectUrl>https://github.com/dotnet/MQTTnet</PackageProjectUrl>
         <RepositoryUrl>https://github.com/dotnet/MQTTnet.git</RepositoryUrl>
         <RepositoryType>git</RepositoryType>

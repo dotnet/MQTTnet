@@ -40,45 +40,45 @@ public sealed class MqttClientOptionsBuilder
         {
             _tcpOptions.TlsOptions = tlsOptions;
 
-            if (_remoteEndPoint == null)
+            // WithTcpServer(Action<MqttClientTcpOptions>) sets the endpoint at the TCP options directly.
+            var remoteEndPoint = _tcpOptions.RemoteEndpoint ?? _remoteEndPoint;
+
+            if (remoteEndPoint == null)
             {
                 throw new ArgumentException("No endpoint is set.");
             }
 
-            if (_remoteEndPoint is DnsEndPoint dns)
+            if (remoteEndPoint is DnsEndPoint dns)
             {
                 if (dns.Port == 0)
                 {
                     if (_port.HasValue)
                     {
-                        _remoteEndPoint = new DnsEndPoint(dns.Host, _port.Value, dns.AddressFamily);
+                        remoteEndPoint = new DnsEndPoint(dns.Host, _port.Value, dns.AddressFamily);
                     }
                     else
                     {
-                        _remoteEndPoint = new DnsEndPoint(dns.Host, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure, dns.AddressFamily);
+                        remoteEndPoint = new DnsEndPoint(dns.Host, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure, dns.AddressFamily);
                     }
                 }
             }
 
-            if (_remoteEndPoint is IPEndPoint ip)
+            if (remoteEndPoint is IPEndPoint ip)
             {
                 if (ip.Port == 0)
                 {
                     if (_port.HasValue)
                     {
-                        _remoteEndPoint = new IPEndPoint(ip.Address, _port.Value);
+                        remoteEndPoint = new IPEndPoint(ip.Address, _port.Value);
                     }
                     else
                     {
-                        _remoteEndPoint = new IPEndPoint(ip.Address, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure);
+                        remoteEndPoint = new IPEndPoint(ip.Address, tlsOptions?.UseTls == false ? MqttPorts.Default : MqttPorts.Secure);
                     }
                 }
             }
 
-            if (_tcpOptions.RemoteEndpoint == null)
-            {
-                _tcpOptions.RemoteEndpoint = _remoteEndPoint;
-            }
+            _tcpOptions.RemoteEndpoint = remoteEndPoint;
         }
         else if (_webSocketOptions != null)
         {
@@ -100,6 +100,8 @@ public sealed class MqttClientOptionsBuilder
 
     /// <summary>
     ///     Clean session is used in MQTT versions below 5.0.0. It is the same as setting "CleanStart".
+    ///     Hint: When using MQTT 5.0.0+ (default) the value <c>false</c> alone does not keep the session after the connection is
+    ///     closed. The session expiry interval must be greater than 0 as well (see <see cref="WithSessionExpiryInterval" />).
     /// </summary>
     public MqttClientOptionsBuilder WithCleanSession(bool value = true)
     {
@@ -109,6 +111,8 @@ public sealed class MqttClientOptionsBuilder
 
     /// <summary>
     ///     Clean start is used in MQTT versions 5.0.0 and higher. It is the same as setting "CleanSession".
+    ///     Hint: When using MQTT 5.0.0+ (default) the value <c>false</c> alone does not keep the session after the connection is
+    ///     closed. The session expiry interval must be greater than 0 as well (see <see cref="WithSessionExpiryInterval" />).
     /// </summary>
     public MqttClientOptionsBuilder WithCleanStart(bool value = true)
     {
@@ -238,8 +242,8 @@ public sealed class MqttClientOptionsBuilder
     /// <summary>
     ///     Usually the MQTT packets can be sent partially. This is done by using multiple TCP packets
     ///     or WebSocket frames etc. Unfortunately not all brokers (like Amazon Web Services (AWS)) do support this feature and
-    ///     will close the connection when receiving such packets. If such a service is used this flag must
-    ///     be set to _true_.
+    ///     will close the connection when receiving such packets. If such a service is used this method
+    ///     must be called.
     /// </summary>
     public MqttClientOptionsBuilder WithoutPacketFragmentation()
     {
@@ -307,6 +311,12 @@ public sealed class MqttClientOptionsBuilder
         return this;
     }
 
+    /// <summary>
+    ///     Sets the requested time in seconds for which the broker keeps the session after the connection is closed.
+    ///     The default value is 0 which means that the session ends when the connection is closed.
+    ///     The value <see cref="uint.MaxValue" /> means that the session does not expire.
+    ///     <remarks>MQTT 5.0.0+ feature.</remarks>
+    /// </summary>
     public MqttClientOptionsBuilder WithSessionExpiryInterval(uint sessionExpiryInterval)
     {
         _options.SessionExpiryInterval = sessionExpiryInterval;

@@ -4,6 +4,7 @@
 
 using System.Buffers;
 using System.Net;
+using System.Net.Security;
 using System.Net.WebSockets;
 using System.Security.Cryptography.X509Certificates;
 using MQTTnet.Channel;
@@ -219,21 +220,62 @@ public sealed class MqttWebSocketChannel : IMqttChannel
             clientWebSocket.Options.Credentials = _options.Credentials;
         }
 
-        var certificateValidationHandler = _options.TlsOptions?.CertificateValidationHandler;
-        if (certificateValidationHandler != null)
+        var tlsOptions = _options.TlsOptions;
+        if (tlsOptions?.CertificateValidationHandler != null)
         {
-            clientWebSocket.Options.RemoteCertificateValidationCallback = (_, certificate, chain, sslPolicyErrors) =>
-            {
-                // TODO: Find a way to add client options to same callback. Problem is that they have a different type.
-                var context = new MqttClientCertificateValidationEventArgs(certificate, chain, sslPolicyErrors, _options);
-                return certificateValidationHandler(context);
-            };
+            clientWebSocket.Options.RemoteCertificateValidationCallback = ValidateServerCertificate;
 
-            var certificateSelectionHandler = _options.TlsOptions?.CertificateSelectionHandler;
+            var certificateSelectionHandler = tlsOptions.CertificateSelectionHandler;
             if (certificateSelectionHandler != null)
             {
                 throw new NotSupportedException("Remote certificate selection callback is not supported for WebSocket connections.");
             }
+        }
+        else if (tlsOptions != null && (tlsOptions.AllowUntrustedCertificates || tlsOptions.IgnoreCertificateChainErrors ||
+                                        tlsOptions.IgnoreCertificateRevocationErrors || tlsOptions.TrustChain?.Count > 0))
+        {
+            // Only set the callback when these options are used. It is not supported on all platforms (i.e. WASM).
+            clientWebSocket.Options.RemoteCertificateValidationCallback = ValidateServerCertificate;
+        }
+    }
+
+    bool ValidateServerCertificate(object sender, X509Certificate certificate, X509Chain chain, SslPolicyErrors sslPolicyErrors)
+    {
+        var tlsOptions = _options.TlsOptions;
+
+        X509Chain customChain = null;
+        try
+        {
+            if (tlsOptions.TrustChain?.Count > 0 && certificate != null)
+            {
+                // Validate the chain against the trust chain with the same policy as the TCP channel.
+                customChain = new X509Chain();
+                customChain.ChainPolicy.TrustMode = X509ChainTrustMode.CustomRootTrust;
+                customChain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreEndRevocationUnknown;
+                customChain.ChainPolicy.RevocationMode = tlsOptions.IgnoreCertificateRevocationErrors ? X509RevocationMode.NoCheck : tlsOptions.RevocationMode;
+                customChain.ChainPolicy.CustomTrustStore.AddRange(tlsOptions.TrustChain);
+
+                sslPolicyErrors &= ~SslPolicyErrors.RemoteCertificateChainErrors;
+                if (!customChain.Build(certificate as X509Certificate2 ?? new X509Certificate2(certificate)))
+                {
+                    sslPolicyErrors |= SslPolicyErrors.RemoteCertificateChainErrors;
+                }
+
+                chain = customChain;
+            }
+
+            var eventArgs = new MqttClientCertificateValidationEventArgs(certificate, chain, sslPolicyErrors, _options);
+            var certificateValidationHandler = tlsOptions.CertificateValidationHandler;
+            if (certificateValidationHandler != null)
+            {
+                return certificateValidationHandler(eventArgs);
+            }
+
+            return MqttClientDefaultCertificateValidationHandler.Handle(eventArgs);
+        }
+        finally
+        {
+            customChain?.Dispose();
         }
     }
 }

@@ -2,6 +2,7 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 
+using System.Text;
 using MQTTnet.Formatter;
 using MQTTnet.Packets;
 using MQTTnet.Protocol;
@@ -181,6 +182,164 @@ public class Retained_Messages_Tests : BaseTestClass
         await MediumTestDelay();
 
         messageHandler.AssertReceivedCountEquals(1);
+    }
+
+    [TestMethod]
+    public async Task Replace_Retained_Message_When_Only_Properties_Change()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer();
+
+        var c1 = await testEnvironment.ConnectClient();
+        await c1.PublishAsync(CreateMessage("1"));
+        await c1.PublishAsync(CreateMessage("2"));
+
+        var c2 = await testEnvironment.ConnectClient();
+        var messageHandler = testEnvironment.CreateApplicationMessageHandler(c2);
+        await c2.SubscribeAsync("retained");
+
+        await MediumTestDelay();
+
+        messageHandler.AssertReceivedCountEquals(1);
+        var message = messageHandler.ReceivedEventArgs[0].ApplicationMessage;
+        Assert.AreEqual("type/2", message.ContentType);
+        Assert.AreEqual("response/2", message.ResponseTopic);
+        CollectionAssert.AreEqual("2"u8.ToArray(), message.CorrelationData);
+        Assert.HasCount(1, message.UserProperties);
+        Assert.AreEqual("2", message.UserProperties[0].ReadValueAsString());
+
+        static MqttApplicationMessage CreateMessage(string version)
+        {
+            return new MqttApplicationMessageBuilder().WithTopic("retained")
+                .WithPayload("same payload")
+                .WithRetainFlag()
+                .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                .WithContentType($"type/{version}")
+                .WithResponseTopic($"response/{version}")
+                .WithCorrelationData(Encoding.UTF8.GetBytes(version))
+                .WithUserProperty("version", Encoding.UTF8.GetBytes(version))
+                .Build();
+        }
+    }
+
+    [TestMethod]
+    [DataRow(nameof(MqttApplicationMessage.ContentType))]
+    [DataRow(nameof(MqttApplicationMessage.CorrelationData))]
+    [DataRow(nameof(MqttApplicationMessage.MessageExpiryInterval))]
+    [DataRow(nameof(MqttApplicationMessage.Payload))]
+    [DataRow(nameof(MqttApplicationMessage.PayloadFormatIndicator))]
+    [DataRow(nameof(MqttApplicationMessage.QualityOfServiceLevel))]
+    [DataRow(nameof(MqttApplicationMessage.ResponseTopic))]
+    [DataRow(nameof(MqttApplicationMessage.UserProperties))]
+    public async Task Report_Changed_Retained_Message_Only_When_Something_Changed(string changedProperty)
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        var server = await testEnvironment.StartServer();
+
+        var storedMessages = new List<string>();
+        server.RetainedMessageChangedAsync += e =>
+        {
+            storedMessages.Add(Describe(e.StoredRetainedMessages.Single()));
+            return Task.CompletedTask;
+        };
+
+        var c1 = await testEnvironment.ConnectClient();
+        foreach (var version in new[] { "1", "1", "2", "2" })
+        {
+            await c1.PublishAsync(CreateMessage(version));
+        }
+
+        CollectionAssert.AreEqual(new[] { Describe(CreateMessage("1")), Describe(CreateMessage("2")) }, storedMessages);
+
+        MqttApplicationMessage CreateMessage(string version)
+        {
+            return new MqttApplicationMessageBuilder().WithTopic("retained")
+                .WithRetainFlag()
+                .WithContentType($"type/{VersionOf(nameof(MqttApplicationMessage.ContentType))}")
+                .WithCorrelationData(Encoding.UTF8.GetBytes(VersionOf(nameof(MqttApplicationMessage.CorrelationData))))
+                .WithMessageExpiryInterval(VersionOf(nameof(MqttApplicationMessage.MessageExpiryInterval)) == "1" ? 100U : 200U)
+                .WithPayload($"payload/{VersionOf(nameof(MqttApplicationMessage.Payload))}")
+                .WithPayloadFormatIndicator(VersionOf(nameof(MqttApplicationMessage.PayloadFormatIndicator)) == "1" ? MqttPayloadFormatIndicator.Unspecified : MqttPayloadFormatIndicator.CharacterData)
+                .WithQualityOfServiceLevel(VersionOf(nameof(MqttApplicationMessage.QualityOfServiceLevel)) == "1" ? MqttQualityOfServiceLevel.AtLeastOnce : MqttQualityOfServiceLevel.ExactlyOnce)
+                .WithResponseTopic($"response/{VersionOf(nameof(MqttApplicationMessage.ResponseTopic))}")
+                .WithUserProperty("version", Encoding.UTF8.GetBytes(VersionOf(nameof(MqttApplicationMessage.UserProperties))))
+                .Build();
+
+            // Only one property is different in the second version.
+            string VersionOf(string property)
+            {
+                return property == changedProperty ? version : "1";
+            }
+        }
+
+        static string Describe(MqttApplicationMessage message)
+        {
+            return string.Join(
+                ", ",
+                message.ContentType,
+                Encoding.UTF8.GetString(message.CorrelationData),
+                message.MessageExpiryInterval,
+                message.ConvertPayloadToString(),
+                message.PayloadFormatIndicator,
+                message.QualityOfServiceLevel,
+                message.ResponseTopic,
+                message.UserProperties.Single().ReadValueAsString());
+        }
+    }
+
+    [TestMethod]
+    public async Task Report_Changed_Retained_Message_When_Empty_Correlation_Data_Is_Added_Or_Removed()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        var server = await testEnvironment.StartServer();
+
+        var storedCorrelationData = new List<string>();
+        server.RetainedMessageChangedAsync += e =>
+        {
+            storedCorrelationData.Add(e.StoredRetainedMessages.Single().CorrelationData == null ? "absent" : "empty");
+            return Task.CompletedTask;
+        };
+
+        var c1 = await testEnvironment.ConnectClient();
+        foreach (var correlationData in new byte[][] { null, null, [], [], null })
+        {
+            await c1.PublishAsync(
+                new MqttApplicationMessageBuilder().WithTopic("retained")
+                    .WithPayload("same payload")
+                    .WithRetainFlag()
+                    .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+                    .WithCorrelationData(correlationData)
+                    .Build());
+        }
+
+        Assert.AreEqual("absent,empty,absent", string.Join(",", storedCorrelationData));
+    }
+
+    [TestMethod]
+    public async Task Deliver_Retained_Message_With_QoS_0_After_It_Was_Sent_Again_With_Dup_Flag()
+    {
+        using var testEnvironment = CreateTestEnvironment(MqttProtocolVersion.V500);
+        await testEnvironment.StartServer();
+
+        var message = new MqttApplicationMessageBuilder().WithTopic("retained")
+            .WithPayload("1")
+            .WithRetainFlag()
+            .WithQualityOfServiceLevel(MqttQualityOfServiceLevel.AtLeastOnce)
+            .Build();
+
+        var c1 = await testEnvironment.ConnectClient();
+        await c1.PublishAsync(message);
+        message.Dup = true;
+        await c1.PublishAsync(message);
+
+        var c2 = await testEnvironment.ConnectClient();
+        var messageHandler = testEnvironment.CreateApplicationMessageHandler(c2);
+        await c2.SubscribeAsync("retained");
+
+        await MediumTestDelay();
+
+        messageHandler.AssertReceivedCountEquals(1);
+        Assert.IsFalse(messageHandler.ReceivedEventArgs[0].ApplicationMessage.Dup);
     }
 
     [TestMethod]

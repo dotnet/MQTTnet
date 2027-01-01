@@ -47,13 +47,13 @@ public static class MqttPublishPacketFactory
 
         // Copy all values to their matching counterparts.
         // The not supported values in MQTT 3.1.1 are not serialized (excluded) later.
+        // The DUP flag belongs to the packet of the sender and must not be forwarded [MQTT-3.3.1-3].
         var packet = new MqttPublishPacket
         {
             Topic = applicationMessage.Topic,
             Payload = applicationMessage.Payload,
             QualityOfServiceLevel = applicationMessage.QualityOfServiceLevel,
             Retain = applicationMessage.Retain,
-            Dup = applicationMessage.Dup,
             ContentType = applicationMessage.ContentType,
             CorrelationData = applicationMessage.CorrelationData,
             MessageExpiryInterval = applicationMessage.MessageExpiryInterval,

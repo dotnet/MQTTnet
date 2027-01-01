@@ -14,6 +14,7 @@
   <a href="https://www.nuget.org/packages/MQTTnet"><img src="https://img.shields.io/nuget/dt/MQTTnet" alt="NuGet Downloads"></a>
   <a href="https://github.com/dotnet/MQTTnet/actions/workflows/ci.yml"><img src="https://github.com/dotnet/MQTTnet/actions/workflows/ci.yml/badge.svg?branch=master" alt="CI Build Status"></a>
   <a href="https://www.myget.org/feed/mqttnet/package/nuget/MQTTnet"><img src="https://img.shields.io/myget/mqttnet/v/mqttnet?color=orange&label=preview" alt="MyGet Preview"></a>
+  <a href="https://dotnet.github.io/MQTTnet/"><img src="https://img.shields.io/badge/Docs-dotnet.github.io%2FMQTTnet-blue" alt="Documentation"></a>
   <a href="https://github.com/dotnet/MQTTnet/discussions"><img src="https://img.shields.io/github/discussions/dotnet/MQTTnet" alt="GitHub Discussions"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
@@ -121,9 +122,13 @@ await mqttServer.StartAsync();
 
 For hosting the broker inside ASP.NET Core with Kestrel TCP and WebSockets (`/mqtt`), see the [MQTTnet.AspNetCore README](Source/MQTTnet.AspnetCore/README.md) and [ASP.NET Core samples](Samples/Server/Server_ASP_NET_Samples.cs).
 
-## Samples & Documentation
+## Documentation & Samples
 
-Runnable samples for common scenarios are included in the [Samples](Samples) directory:
+Full guides, broker interoperability recipes, v4-to-v5 migration instructions, and the generated API reference are available at **[dotnet.github.io/MQTTnet](https://dotnet.github.io/MQTTnet/)**:
+
+* **[Getting Started](https://dotnet.github.io/MQTTnet/articles/getting-started.html)** · **[API Reference](https://dotnet.github.io/MQTTnet/api/index.html)** · **[Migrating from v4 to v5](https://dotnet.github.io/MQTTnet/articles/migration/migrating-from-v4-to-v5.html)**
+
+Runnable samples for common scenarios are also included in the [Samples](Samples) directory:
 
 * **Client:** [Connecting & Reconnecting](Samples/Client/Client_Connection_Samples.cs) · [Publishing & QoS](Samples/Client/Client_Publish_Samples.cs) · [Subscribing](Samples/Client/Client_Subscribe_Samples.cs) · [Topic Templates](Samples/Client/Client_Subscribe_TopicTemplate_Samples.cs) · [SOCKS5 Proxy](Samples/Client/Client_Socks5_Samples.cs)
 * **Server (Broker):** [Simple Broker](Samples/Server/Server_Simple_Samples.cs) · [ASP.NET Core & WebSockets](Samples/Server/Server_ASP_NET_Samples.cs) · [TLS / Certificates](Samples/Server/Server_TLS_Samples.cs) · [Message Interception](Samples/Server/Server_Intercepting_Samples.cs) · [Retained Messages](Samples/Server/Server_Retained_Messages_Samples.cs)

@@ -11,6 +11,7 @@
 * Server: MQTT 5 SUBSCRIBE packets with a subscription identifier of zero or with duplicate identifiers are now rejected (#2262, thanks to @YAJeff)
 * Server: Publishes evicted from a full queue are no longer sent again when the session is recovered (#2269, thanks to @YAJeff)
 * Server: Fixed unobserved task exceptions when pending messages overflow (#2272, thanks to @jogibear9988)
+* Server: A resent QoS 2 PUBLISH is no longer delivered again before PUBREL (#1540)
 * Server: Fixed `TcpKeepAliveRetryCount` being applied as keep alive interval (#2237, thanks to @jboshoven-emporia)
 * Server: Marked `WithRemoteCertificateValidationCallback` as obsolete, use `WithClientCertificate` instead (#2299)
 * AspNetCore: Added `UseProxyProtocol()` for Kestrel endpoints to get the real client address behind a load balancer (#2302)

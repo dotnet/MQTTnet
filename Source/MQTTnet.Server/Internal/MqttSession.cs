@@ -26,6 +26,9 @@ public sealed class MqttSession : IDisposable
     // Bookkeeping to know if this is a subscribing client; lazy initialize later.
     HashSet<string> _subscribedTopics;
 
+    // Received QoS 2 publishes which are waiting for PUBREL, keyed by packet identifier [MQTT-4.3.3-10].
+    readonly Dictionary<ushort, DispatchApplicationMessageResult> _receivedQoS2PublishResults = new();
+
     public MqttSession(
         MqttConnectPacket connectPacket,
         IDictionary items,
@@ -87,6 +90,30 @@ public sealed class MqttSession : IDisposable
         }
 
         _subscribedTopics.Add(topic);
+    }
+
+    public void AddReceivedQoS2Publish(ushort packetIdentifier, DispatchApplicationMessageResult dispatchResult)
+    {
+        lock (_receivedQoS2PublishResults)
+        {
+            _receivedQoS2PublishResults[packetIdentifier] = dispatchResult;
+        }
+    }
+
+    public void ReleaseReceivedQoS2Publish(ushort packetIdentifier)
+    {
+        lock (_receivedQoS2PublishResults)
+        {
+            _receivedQoS2PublishResults.Remove(packetIdentifier);
+        }
+    }
+
+    public bool TryGetReceivedQoS2Publish(ushort packetIdentifier, out DispatchApplicationMessageResult dispatchResult)
+    {
+        lock (_receivedQoS2PublishResults)
+        {
+            return _receivedQoS2PublishResults.TryGetValue(packetIdentifier, out dispatchResult);
+        }
     }
 
     public Task DeleteAsync()

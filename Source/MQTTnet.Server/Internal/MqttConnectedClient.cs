@@ -217,6 +217,14 @@ public sealed class MqttConnectedClient : IDisposable
     {
         HandleTopicAlias(publishPacket);
 
+        if (publishPacket.QualityOfServiceLevel == MqttQualityOfServiceLevel.ExactlyOnce &&
+            Session.TryGetReceivedQoS2Publish(publishPacket.PacketIdentifier, out var previousDispatchResult))
+        {
+            // Resend of a QoS 2 message before PUBREL: acknowledge again but do not deliver it twice [MQTT-4.3.3-10].
+            Session.EnqueueControlPacket(new MqttPacketBusItem(MqttPubRecPacketFactory.Create(publishPacket, previousDispatchResult)));
+            return;
+        }
+
         var applicationMessage = MqttApplicationMessageFactory.Create(publishPacket);
         // Topic aliases are scoped to this network connection and must not be forwarded to other clients.
         applicationMessage.TopicAlias = 0;
@@ -245,6 +253,12 @@ public sealed class MqttConnectedClient : IDisposable
             }
             case MqttQualityOfServiceLevel.ExactlyOnce:
             {
+                // A PUBREC with a reason code of 0x80 or greater frees the packet identifier [MQTT-4.3.3-9].
+                if (dispatchApplicationMessageResult.ReasonCode < 0x80)
+                {
+                    Session.AddReceivedQoS2Publish(publishPacket.PacketIdentifier, dispatchApplicationMessageResult);
+                }
+
                 var pubRecPacket = MqttPubRecPacketFactory.Create(publishPacket, dispatchApplicationMessageResult);
                 Session.EnqueueControlPacket(new MqttPacketBusItem(pubRecPacket));
                 break;
@@ -268,6 +282,8 @@ public sealed class MqttConnectedClient : IDisposable
 
     void HandleIncomingPubRelPacket(MqttPubRelPacket pubRelPacket)
     {
+        Session.ReleaseReceivedQoS2Publish(pubRelPacket.PacketIdentifier);
+
         var pubCompPacket = MqttPubCompPacketFactory.Create(pubRelPacket, MqttApplicationMessageReceivedReasonCode.Success);
         Session.EnqueueControlPacket(new MqttPacketBusItem(pubCompPacket));
     }

@@ -182,7 +182,7 @@ Backward compatibility is a **top priority** for MQTTnet across public APIs (sou
   - `TreatWarningsAsErrors=true`
   - `EnableNETAnalyzers=true` (`AnalysisLevel=latest`, `AnalysisMode=recommended`)
   - `ImplicitUsings=enable`, `Nullable=disable`, `AllowUnsafeBlocks=true`
-  - UTF-8 encoding, 4-space indentation for C#/XML/project files (2 spaces for JSON/YAML), no trailing whitespace; respect `Source/.editorconfig` and `.gitattributes` (`* text=auto`).
+  - UTF-8 encoding, LF line endings, 4-space indentation for C#/XML/project files (2 spaces for JSON/YAML), no trailing whitespace; respect `Source/.editorconfig` and `.gitattributes` (`* text=auto eol=lf`).
   - Always use braces (`{ ... }`) for `if`/`else`/`for`/`foreach`/`while`, avoid single-line embedded statements/blocks, place object initializer members on separate lines, keep lines within `max_line_length = 180`, and omit spaces inside parentheses.
   - Use file-scoped namespaces (`namespace X;`) on `master` (`Source/.editorconfig` suppresses `IDE0130` in flat-namespace feature folders).
   - Naming: `_camelCase` for fields, `PascalCase` for `const` and `static readonly` fields, prefer `var` when clear, implicit `private`, omit redundant `this.`.

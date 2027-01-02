@@ -28,7 +28,7 @@ public sealed class ReaderExtensionsBenchmark : IDisposable, IAsyncDisposable
         var packet = MqttPublishPacketFactory.Create(mqttMessage);
 
         var buffer = _mqttPacketFormatter.Encode(packet);
-        _stream = new MemoryStream();
+        _stream = new MemoryStream(buffer.Length);
         _stream.Write(buffer.Packet);
         _stream.Write(buffer.Payload.ToArray());
         _mqttPacketFormatter.Cleanup();

@@ -6,9 +6,9 @@
         <IsAotCompatible>true</IsAotCompatible>
 
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
-        <Description>This is an extension library which allows executing synchronous device calls including a response using MQTTnet.</Description>
+        <Description>Request/response (RPC) messaging pattern over MQTT for MQTTnet clients, with topic-based correlation and configurable timeouts.</Description>
         <PackageId>MQTTnet.Extensions.Rpc</PackageId>
-        <PackageTags>MQTT Message Queue Telemetry Transport MQTTClient MQTTServer Server MQTTBroker Broker NETStandard IoT InternetOfThings Messaging Hardware Arduino Sensor Actuator M2M ESP Smart Home Cities Automation Xamarin Blazor</PackageTags>
+        <PackageTags>MQTT MQTT5 MQTTClient RPC RequestResponse DotNet CSharp IoT Messaging PubSub NativeAOT</PackageTags>
         <EmbedUntrackedSources>true</EmbedUntrackedSources>
         <PackageReleaseNotes>For release notes please go to MQTTnet release notes (https://www.nuget.org/packages/MQTTnet/).</PackageReleaseNotes>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>

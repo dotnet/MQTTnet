@@ -100,6 +100,7 @@ jobs:
           persist-credentials: false
 
       - name: Build packages
+        working-directory: Source
         shell: bash
         env:
           NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}
@@ -184,10 +185,12 @@ jobs:
           persist-credentials: false
 
       - name: Execute MQTTnet tests
-        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project Source/MQTTnet.Tests/MQTTnet.Tests.csproj
+        working-directory: Source
+        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project MQTTnet.Tests/MQTTnet.Tests.csproj
 
       - name: Execute Socks5 extension tests
-        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project Source/MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
+        working-directory: Source
+        run: dotnet test --framework ${{ matrix.framework }} --configuration Release --project MQTTnet.Tests.Extensions.Socks5/MQTTnet.Tests.Extensions.Socks5.csproj
 
   publish-myget:
     if: ${{ github.repository == 'dotnet/MQTTnet' && github.event_name == 'push' && (github.ref == 'refs/heads/master' || startsWith(github.ref, 'refs/heads/release/')) }}
@@ -263,6 +266,7 @@ jobs:
           persist-credentials: false
 
       - name: Build packages
+        working-directory: Source
         shell: pwsh
         env:
           NUMERIC_VERSION: ${{ needs.resolve-version.outputs.numeric_version }}

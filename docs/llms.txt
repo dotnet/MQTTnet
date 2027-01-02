@@ -1,0 +1,42 @@
+# MQTTnet
+
+> High-performance, zero-dependency .NET library for MQTT 3.1.0, 3.1.1, and 5.0 communication. Provides an MQTT client, embedded broker (server), and ASP.NET Core / WebSockets integration with NativeAOT support for .NET 8 and .NET 10.
+
+## Important MQTTnet v5 API Notes (Do Not Use Outdated v4 Patterns)
+
+- Use `new MqttClientFactory()` and `mqttFactory.CreateMqttClient()` (NOT `new MqttFactory()`, which was removed in v5).
+- Use `new MqttServerFactory()` and `mqttServerFactory.CreateMqttServer(options)` (NOT `MqttFactory`).
+- `ManagedMqttClient` (`MQTTnet.Extensions.ManagedClient`) was removed in v5. Handle automatic reconnection using a timer/loop calling `TryPingAsync()` / `ConnectAsync()` or the `DisconnectedAsync` event.
+- Client and server packages are separate: `MQTTnet` (client), `MQTTnet.Server` (embedded broker), `MQTTnet.AspNetCore` (ASP.NET Core + WebSockets + PROXY protocol).
+- For persistent MQTT 5 sessions, set both `.WithCleanSession(false)` AND a non-zero `.WithSessionExpiryInterval(...)`.
+- For AWS IoT Core, call `.WithoutPacketFragmentation()` on `MqttClientOptionsBuilder`.
+- Target frameworks in v5 are `net8.0` and `net10.0`, and all packages are NativeAOT compatible (`IsAotCompatible=true`).
+
+## Packages
+
+- `MQTTnet`: Core MQTT 3.1.0 / 3.1.1 / 5.0 client library (TCP, TLS/mTLS, WebSockets)
+- `MQTTnet.Server`: Embedded MQTT broker (server) over TCP and TLS/mTLS
+- `MQTTnet.AspNetCore`: ASP.NET Core Kestrel TCP + WebSockets + `UseProxyProtocol()` broker hosting
+- `MQTTnet.Extensions.Rpc`: Request/response (RPC) messaging over MQTT
+- `MQTTnet.Extensions.TopicTemplate`: AsyncAPI-compatible topic templates for safe topic generation and routing
+- `MQTTnet.Extensions.Socks5`: SOCKS5 proxy support (RFC 1928 / RFC 1929) for TCP and TLS connections
+
+## Documentation
+
+- [Home](https://dotnet.github.io/MQTTnet/)
+- [Getting Started](https://dotnet.github.io/MQTTnet/articles/getting-started.html): Installation and first v5 client and broker examples
+- [Connecting, TLS & WebSockets](https://dotnet.github.io/MQTTnet/articles/client/connecting.html): TCP, TLS, CA chains, mTLS client certificates, certificate providers, WebSockets
+- [Publishing & Subscribing](https://dotnet.github.io/MQTTnet/articles/client/publishing-subscribing.html): QoS 0/1/2, retained messages, message builders, MQTT 5 properties
+- [Reconnecting & Resilience](https://dotnet.github.io/MQTTnet/articles/client/reconnecting.html): Reconnect patterns in v5 replacing `ManagedMqttClient`
+- [Persistent Sessions (MQTT 5)](https://dotnet.github.io/MQTTnet/articles/client/persistent-sessions.html): CleanStart and `SessionExpiryInterval`
+- [Embedded Broker](https://dotnet.github.io/MQTTnet/articles/server/embedded-broker.html): Running `MQTTnet.Server`, authentication, interceptors, broker-side publishing
+- [ASP.NET Core & WebSockets](https://dotnet.github.io/MQTTnet/articles/server/aspnetcore-websockets.html): Kestrel TCP, WebSockets `/mqtt`, DI, and `UseProxyProtocol()`
+- [Retained Messages & Persistence](https://dotnet.github.io/MQTTnet/articles/server/retained-messages.html): Loading and saving retained messages on `MQTTnet.Server`
+- [RPC Extension](https://dotnet.github.io/MQTTnet/articles/extensions/rpc.html): Request/response calls with `MQTTnet.Extensions.Rpc`
+- [Topic Templates](https://dotnet.github.io/MQTTnet/articles/extensions/topic-template.html): Routing and parameter extraction with `MQTTnet.Extensions.TopicTemplate`
+- [SOCKS5 Proxy](https://dotnet.github.io/MQTTnet/articles/extensions/socks5.html): Connecting through SOCKS5 proxies with `MQTTnet.Extensions.Socks5`
+- [Connecting to Popular Brokers](https://dotnet.github.io/MQTTnet/articles/brokers/connecting-to-brokers.html): Mosquitto, HiveMQ, EMQX, Azure IoT Hub, AWS IoT Core
+- [Migrating from v4 to v5](https://dotnet.github.io/MQTTnet/articles/migration/migrating-from-v4-to-v5.html): Breaking changes and upgrade guide
+- [Benchmarks & NativeAOT](https://dotnet.github.io/MQTTnet/articles/performance/benchmarks-and-aot.html): Performance architecture, trimming, NativeAOT, and BenchmarkDotNet suite
+- [API Reference](https://dotnet.github.io/MQTTnet/api/index.html): Auto-generated .NET API docs for all packages
+- [GitHub Repository](https://github.com/dotnet/MQTTnet)

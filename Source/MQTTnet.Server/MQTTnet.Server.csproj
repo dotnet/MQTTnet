@@ -7,9 +7,9 @@
 
         <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
         <GenerateDocumentationFile>true</GenerateDocumentationFile>
-        <Description>This is the server implementation of MQTTnet.</Description>
+        <Description>High-performance embedded MQTT broker (server) for .NET supporting MQTT 3.1.0, 3.1.1, and 5.0 over TCP and TLS/mTLS. NativeAOT compatible, extensible authentication, interceptors, and retained messages.</Description>
         <PackageId>MQTTnet.Server</PackageId>
-        <PackageTags>MQTT Message Queue Telemetry Transport MQTTClient MQTTServer Server MQTTBroker Broker NETStandard IoT InternetOfThings Messaging Hardware Arduino Sensor Actuator M2M ESP Smart Home Cities Automation Xamarin Blazor</PackageTags>
+        <PackageTags>MQTT MQTT5 MQTTServer MQTTBroker Broker Server DotNet CSharp IoT IIoT Messaging PubSub TLS TCP NativeAOT AOT Embedded Telemetry M2M</PackageTags>
     </PropertyGroup>
 
     <ItemGroup>

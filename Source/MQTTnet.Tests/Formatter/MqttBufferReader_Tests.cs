@@ -88,7 +88,7 @@ public sealed class MqttBufferReader_Tests
         var rnd = new Random(rndSeed);
         // rndSeed is printed when an assert fails
 
-        var bufferElements = new List<ElementReference>();
+        var bufferElements = new List<ElementReference>(numBufferElements);
 
         byte[] elementBuffer;
 

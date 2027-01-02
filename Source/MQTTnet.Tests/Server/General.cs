@@ -244,7 +244,7 @@ public class General_Tests : BaseTestClass
         using var testEnvironment = CreateTestEnvironment();
         var server = await testEnvironment.StartServer();
 
-        var tasks = new List<Task>();
+        var tasks = new List<Task>(clientCount);
         for (var i = 0; i < clientCount; i++)
         {
             var i2 = i;

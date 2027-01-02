@@ -296,3 +296,8 @@ __pycache__/
 Build/NuGet/
 
 Build/nuget.exe
+
+# DocFX generated output
+docs/_site/
+docs/api/*.yml
+docs/api/.manifest

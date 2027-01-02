@@ -1,0 +1,38 @@
+- name: Getting Started
+  href: getting-started.md
+- name: MQTT Client
+  items:
+    - name: Connecting, TLS & WebSockets
+      href: client/connecting.md
+    - name: Publishing & Subscribing
+      href: client/publishing-subscribing.md
+    - name: Reconnecting & Resilience
+      href: client/reconnecting.md
+    - name: Persistent Sessions (MQTT 5)
+      href: client/persistent-sessions.md
+- name: MQTT Server (Broker)
+  items:
+    - name: Embedded Broker
+      href: server/embedded-broker.md
+    - name: ASP.NET Core & WebSockets
+      href: server/aspnetcore-websockets.md
+    - name: Retained Messages & Persistence
+      href: server/retained-messages.md
+- name: Extensions
+  items:
+    - name: RPC (Request/Response)
+      href: extensions/rpc.md
+    - name: Topic Templates (AsyncAPI)
+      href: extensions/topic-template.md
+    - name: SOCKS5 Proxy
+      href: extensions/socks5.md
+- name: Broker Interoperability
+  items:
+    - name: Connecting to Popular Brokers
+      href: brokers/connecting-to-brokers.md
+- name: Migration & Performance
+  items:
+    - name: Migrating from v4 to v5
+      href: migration/migrating-from-v4-to-v5.md
+    - name: Benchmarks & NativeAOT
+      href: performance/benchmarks-and-aot.md

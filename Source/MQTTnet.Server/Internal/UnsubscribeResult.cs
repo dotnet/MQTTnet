@@ -9,7 +9,12 @@ namespace MQTTnet.Server.Internal;
 
 public sealed class UnsubscribeResult
 {
-    public List<MqttUnsubscribeReasonCode> ReasonCodes { get; } = new List<MqttUnsubscribeReasonCode>(128);
+    public UnsubscribeResult(int topicsCount)
+    {
+        ReasonCodes = new List<MqttUnsubscribeReasonCode>(topicsCount);
+    }
+
+    public List<MqttUnsubscribeReasonCode> ReasonCodes { get; }
 
     public bool CloseConnection { get; set; }
 

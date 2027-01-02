@@ -22,7 +22,7 @@ public sealed class MqttClientSubscribeResultFactory
             throw new MqttProtocolViolationException("The reason codes are not matching the topic filters [MQTT-3.9.3-1].");
         }
 
-        var items = new List<MqttClientSubscribeResultItem>();
+        var items = new List<MqttClientSubscribeResultItem>(subscribePacket.TopicFilters.Count);
         for (var i = 0; i < subscribePacket.TopicFilters.Count; i++)
         {
             items.Add(CreateSubscribeResultItem(i, subscribePacket, subAckPacket));

@@ -260,6 +260,11 @@ public sealed class MqttConnectedClient : IDisposable
     {
         // Do not fire the event _ClientAcknowledgedPublishPacket_ here because the QoS 2 process is only finished
         // properly when the client has sent the PUBCOMP packet.
+        if ((int)pubRecPacket.ReasonCode < 0x80)
+        {
+            Session.MarkPublishPacketReleased(pubRecPacket.PacketIdentifier);
+        }
+
         var pubRelPacket = MqttPubRelPacketFactory.Create(pubRecPacket, MqttApplicationMessageReceivedReasonCode.Success);
         Session.EnqueueControlPacket(new MqttPacketBusItem(pubRelPacket));
 

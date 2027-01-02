@@ -19,6 +19,45 @@ public sealed class EvictedPublishTracking_Tests
     public TestContext TestContext { get; set; }
 
     [TestMethod]
+    [DataRow(MqttPendingMessagesOverflowStrategy.DropOldestQueuedMessage)]
+    [DataRow(MqttPendingMessagesOverflowStrategy.DropNewMessage)]
+    public async Task Recovery_Preserves_Inflight_And_Queued_Publishes(MqttPendingMessagesOverflowStrategy strategy)
+    {
+        var options = new MqttServerOptionsBuilder().WithMaxPendingMessagesPerClient(1)
+            .WithPendingMessagesOverflowStrategy(strategy).Build();
+        var events = new MqttServerEventContainer();
+        var logger = new MqttNetNullLogger();
+        using var retained = new MqttRetainedMessagesManager(events, logger);
+        using var sessions = new MqttClientSessionsManager(options, retained, events, logger);
+        using var session = new MqttSession(new MqttConnectPacket { ClientId = "full-recovery" }, new Hashtable(), options, events, retained, sessions);
+
+        var inflight = new MqttPublishPacket { Topic = "inflight", QualityOfServiceLevel = MqttQualityOfServiceLevel.AtLeastOnce };
+        var queued = new MqttPublishPacket { Topic = "queued", QualityOfServiceLevel = MqttQualityOfServiceLevel.AtLeastOnce };
+        session.EnqueueDataPacket(new MqttPacketBusItem(inflight));
+        (await session.DequeuePacketAsync(TestContext.CancellationToken)).Complete();
+        session.EnqueueDataPacket(new MqttPacketBusItem(queued));
+        var inflightId = inflight.PacketIdentifier;
+        var queuedId = queued.PacketIdentifier;
+
+        session.Recover();
+
+        var recovered = new List<string>();
+        while (session.PendingDataPacketsCount > 0)
+        {
+            var item = await session.DequeuePacketAsync(TestContext.CancellationToken);
+            var packet = (MqttPublishPacket)item.Packet;
+            recovered.Add($"{packet.Topic}:{packet.PacketIdentifier}:dup={packet.Dup}");
+            item.Complete();
+            session.AcknowledgePublishPacket(packet.PacketIdentifier);
+        }
+
+        TestContext.WriteLine($"Recovered with {strategy}: {string.Join(", ", recovered)}");
+        CollectionAssert.AreEqual(new[] { $"inflight:{inflightId}:dup=True", $"queued:{queuedId}:dup=False" }, recovered);
+        session.Recover();
+        Assert.AreEqual(0L, session.PendingDataPacketsCount);
+    }
+
+    [TestMethod]
     [DataRow(MqttQualityOfServiceLevel.AtMostOnce, false)]
     [DataRow(MqttQualityOfServiceLevel.AtMostOnce, true)]
     [DataRow(MqttQualityOfServiceLevel.AtLeastOnce, false)]

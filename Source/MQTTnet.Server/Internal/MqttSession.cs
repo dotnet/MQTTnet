@@ -23,6 +23,9 @@ public sealed class MqttSession : IDisposable
     // Do not use a dictionary in order to keep the ordering of the messages.
     readonly List<MqttPublishPacket> _unacknowledgedPublishPackets = new();
 
+    // QoS 2 publishes for which PUBREC was received, so PUBREL (not PUBLISH) is outstanding. Guarded by _unacknowledgedPublishPackets.
+    readonly HashSet<ushort> _releasedPublishPacketIdentifiers = new();
+
     // Bookkeeping to know if this is a subscribing client; lazy initialize later.
     HashSet<string> _subscribedTopics;
 
@@ -74,9 +77,21 @@ public sealed class MqttSession : IDisposable
         {
             publishPacket = _unacknowledgedPublishPackets.FirstOrDefault(p => p.PacketIdentifier.Equals(packetIdentifier));
             _unacknowledgedPublishPackets.Remove(publishPacket);
+            _releasedPublishPacketIdentifiers.Remove(packetIdentifier);
         }
 
         return publishPacket;
+    }
+
+    public void MarkPublishPacketReleased(ushort packetIdentifier)
+    {
+        lock (_unacknowledgedPublishPackets)
+        {
+            if (_unacknowledgedPublishPackets.Any(p => p.PacketIdentifier == packetIdentifier && p.QualityOfServiceLevel == MqttQualityOfServiceLevel.ExactlyOnce))
+            {
+                _releasedPublishPacketIdentifiers.Add(packetIdentifier);
+            }
+        }
     }
 
     public void AddSubscribedTopic(string topic)
@@ -181,8 +196,6 @@ public sealed class MqttSession : IDisposable
     public void Recover()
     {
         // TODO: Keep the bus and only insert pending items again.
-        // TODO: Check if packet identifier must be restarted or not.
-        // TODO: Recover package identifier.
 
         /*
             The Session state in the Client consists of:
@@ -198,20 +211,35 @@ public sealed class MqttSession : IDisposable
             ·         Optionally, QoS 0 messages pending transmission to the Client.
          */
 
-        // Create a copy of all currently unacknowledged publish packets and clear the storage.
-        // We must re-enqueue them in order to trigger other code.
+        // Replay previously admitted publishes with their original packet identifiers [MQTT-4.4.0-1].
+        // They are not passed through EnqueueDataPacket so they are neither renumbered nor subject to the overflow strategy again.
         List<MqttPublishPacket> unacknowledgedPublishPackets;
+        HashSet<ushort> releasedPacketIdentifiers;
         lock (_unacknowledgedPublishPackets)
         {
             unacknowledgedPublishPackets = _unacknowledgedPublishPackets.ToList();
-            _unacknowledgedPublishPackets.Clear();
+            releasedPacketIdentifiers = new HashSet<ushort>(_releasedPublishPacketIdentifiers);
         }
 
+        var queuedPackets = new HashSet<MqttPacket>(_packetBus.ExportPackets(MqttPacketBusPartition.Data), ReferenceEqualityComparer.Instance);
         _packetBus.Clear();
 
         foreach (var publishPacket in unacknowledgedPublishPackets)
         {
-            EnqueueDataPacket(new MqttPacketBusItem(publishPacket));
+            if (releasedPacketIdentifiers.Contains(publishPacket.PacketIdentifier))
+            {
+                // PUBREL was already sent, so resend it and never the PUBLISH again [MQTT-4.3.3-6].
+                _packetBus.EnqueueItem(new MqttPacketBusItem(new MqttPubRelPacket { PacketIdentifier = publishPacket.PacketIdentifier }), MqttPacketBusPartition.Control);
+                continue;
+            }
+
+            if (!queuedPackets.Contains(publishPacket))
+            {
+                // Already sent at least once, so this is a re-delivery [MQTT-3.3.1-1].
+                publishPacket.Dup = true;
+            }
+
+            _packetBus.EnqueueItem(new MqttPacketBusItem(publishPacket), MqttPacketBusPartition.Data);
         }
     }
 

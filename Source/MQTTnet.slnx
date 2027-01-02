@@ -14,8 +14,10 @@
     <File Path="Directory.Build.targets" />
     <File Path="global.json" />
     <File Path="../LICENSE" />
+    <File Path="MQTTnet.snk" />
     <File Path="../README.md" />
     <File Path="ReleaseNotes.md" />
+    <File Path="version.txt" />
   </Folder>
   <Project Path="../Samples/MQTTnet.Samples.csproj" />
   <Project Path="MQTTnet.AspnetCore/MQTTnet.AspNetCore.csproj" />

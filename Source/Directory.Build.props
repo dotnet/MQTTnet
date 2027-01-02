@@ -7,7 +7,6 @@
         <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
 
         <DelaySign>false</DelaySign>
-        <SignAssembly>false</SignAssembly>
         <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
         <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
         <ImplicitUsings>enable</ImplicitUsings>
@@ -15,7 +14,8 @@
 
         <NeutralLanguage>en-US</NeutralLanguage>
         <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-        <NoWarn>1591;NETSDK1138;NU1803;NU1901;NU1902</NoWarn>
+        <NoWarn>1591;NETSDK1138</NoWarn>
+        <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902</WarningsNotAsErrors>
 
         <NuGetAuditMode>all</NuGetAuditMode>
         <NuGetAudit>true</NuGetAudit>
@@ -29,6 +29,18 @@
 
     <PropertyGroup Condition="'$(GITHUB_ACTIONS)'=='true'">
         <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <_VersionFile>$(MSBuildThisFileDirectory)version.txt</_VersionFile>
+        <Version Condition="'$(Version)' == '' and Exists('$(_VersionFile)')">$([System.IO.File]::ReadAllText('$(_VersionFile)').Trim())</Version>
+    </PropertyGroup>
+
+    <PropertyGroup>
+        <_StrongNameKeyFile>$(MSBuildThisFileDirectory)MQTTnet.snk</_StrongNameKeyFile>
+        <SignAssembly Condition="Exists('$(_StrongNameKeyFile)')">true</SignAssembly>
+        <PublicSign Condition="Exists('$(_StrongNameKeyFile)')">true</PublicSign>
+        <AssemblyOriginatorKeyFile Condition="Exists('$(_StrongNameKeyFile)')">$(_StrongNameKeyFile)</AssemblyOriginatorKeyFile>
     </PropertyGroup>
 
 </Project>
